@@ -6,6 +6,7 @@ The P0 app does not try to scrape or clone hidden third-party `NSStatusItem` ins
 
 - a single compact menu bar button
 - a notch-position hover launcher that stays collapsed until the pointer moves over it
+- a notch-safe expanded position: the hover target stays at top-center, but visible controls shift below the notch/menu bar obstruction
 - a notch-adjacent popover shelf
 - a live snapshot of the visible right-side status bar area
 - running app icons, names, and quick activation
@@ -21,6 +22,8 @@ open dist/NotchShelf.app
 ```
 
 The app runs as a macOS accessory app. It shows a menu bar item plus a tiny collapsed hover target at the top center of the screen. Move the pointer over the notch/top-center area to reveal the `Notch Shelf` launcher, then click it to open the shelf.
+
+On MacBook displays with a notch, the expanded launcher automatically positions below the notch obstruction while keeping a transparent hover zone anchored at the original top-center position for smooth hover transitions. On non-notched displays, the launcher uses conservative menu bar clearance.
 
 Click `Notch Shelf`, then look at the top of the popover for `Status bar snapshot`. That strip mirrors the currently visible right side of the menu bar. It may require macOS Screen & System Audio Recording permission because it is screen-capturing that menu bar region.
 

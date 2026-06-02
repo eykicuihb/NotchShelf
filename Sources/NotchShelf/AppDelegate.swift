@@ -5,8 +5,13 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private enum FloatingLauncherMetrics {
         static let collapsedSize = NSSize(width: 92, height: 14)
-        static let expandedSize = NSSize(width: 176, height: 38)
+        static let expandedControlSize = NSSize(width: 176, height: 38)
+        static let hoverZoneHeight: CGFloat = 40
         static let topInset: CGFloat = 3
+
+        static func topObstructionHeight(for screen: NSScreen) -> CGFloat {
+            screen.frame.maxY - screen.visibleFrame.maxY
+        }
     }
 
     private var statusItem: NSStatusItem?
@@ -59,7 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func configureFloatingLauncher() {
+        let topObstruction = NSScreen.main.map(FloatingLauncherMetrics.topObstructionHeight) ?? 0
         let launcherView = FloatingLauncherView(
+            topObstructionHeight: topObstruction,
             openShelf: { [weak self] in
                 self?.showShelfFromFloatingLauncher()
             },
@@ -86,21 +93,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.hidesOnDeactivate = false
-        positionFloatingLauncher(panel)
+        positionFloatingLauncher(panel, isExpanded: false)
         panel.orderFrontRegardless()
         self.launcherWindow = panel
     }
 
     private func setFloatingLauncherExpanded(_ isExpanded: Bool) {
-        guard let panel = launcherWindow else { return }
-        let size = isExpanded ? FloatingLauncherMetrics.expandedSize : FloatingLauncherMetrics.collapsedSize
+        guard let panel = launcherWindow, let screen = NSScreen.main else { return }
+        let topObstruction = FloatingLauncherMetrics.topObstructionHeight(for: screen)
+        let size = isExpanded
+            ? NSSize(width: FloatingLauncherMetrics.expandedControlSize.width,
+                     height: FloatingLauncherMetrics.hoverZoneHeight + topObstruction + FloatingLauncherMetrics.expandedControlSize.height)
+            : FloatingLauncherMetrics.collapsedSize
         panel.setContentSize(size)
         panel.contentView?.frame = NSRect(origin: .zero, size: size)
-        positionFloatingLauncher(panel)
+        positionFloatingLauncher(panel, isExpanded: isExpanded)
     }
 
-    private func positionFloatingLauncher(_ panel: NSPanel) {
-        guard let screenFrame = NSScreen.main?.frame else { return }
+    private func positionFloatingLauncher(_ panel: NSPanel, isExpanded: Bool) {
+        guard let screen = NSScreen.main else { return }
+        let screenFrame = screen.frame
         let panelSize = panel.frame.size
         let x = screenFrame.midX - panelSize.width / 2
         let y = screenFrame.maxY - panelSize.height - FloatingLauncherMetrics.topInset

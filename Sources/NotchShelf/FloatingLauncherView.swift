@@ -77,6 +77,9 @@ struct FloatingLauncherView: View {
                 isExpanded = hovering
             }
             hoverChanged(hovering)
+            if hovering {
+                openShelf()
+            }
         }
     }
 }

@@ -1,3 +1,4 @@
+import NotchShelfCore
 import SwiftUI
 
 struct FloatingLauncherView: View {
@@ -6,18 +7,19 @@ struct FloatingLauncherView: View {
     let quitApp: () -> Void
     let hoverChanged: (Bool) -> Void
 
-    private enum Metrics {
-        static let hoverZoneHeight: CGFloat = 40
-        static let expandedControlWidth: CGFloat = 176
-        static let expandedControlHeight: CGFloat = 38
-        static let collapsedWidth: CGFloat = 92
-        static let collapsedHeight: CGFloat = 14
-    }
-
     @State private var isExpanded = false
+    @State private var openedDuringCurrentHover = false
 
     private var expandedTotalHeight: CGFloat {
-        Metrics.hoverZoneHeight + topObstructionHeight + Metrics.expandedControlHeight
+        FloatingLauncherLayout.expandedWindowSize(topObstructionHeight: topObstructionHeight).height
+    }
+
+    private var collapsedWindowSize: CGSize {
+        FloatingLauncherLayout.collapsedWindowSize(topObstructionHeight: topObstructionHeight)
+    }
+
+    private var shouldExtendCollapsedHotZone: Bool {
+        topObstructionHeight > 0
     }
 
     var body: some View {
@@ -25,7 +27,7 @@ struct FloatingLauncherView: View {
             if isExpanded {
                 VStack(spacing: 0) {
                     Color.clear
-                        .frame(height: Metrics.hoverZoneHeight + topObstructionHeight)
+                        .frame(height: FloatingLauncherLayout.hoverZoneHeight + topObstructionHeight)
                     HStack(spacing: 8) {
                         Button(action: openShelf) {
                             HStack(spacing: 7) {
@@ -56,30 +58,52 @@ struct FloatingLauncherView: View {
                     .transition(.scale(scale: 0.82).combined(with: .opacity))
                 }
             } else {
-                Capsule()
-                    .fill(.regularMaterial)
-                    .overlay(
-                        Capsule()
-                            .stroke(Color.primary.opacity(0.16), lineWidth: 1)
-                    )
-                    .frame(width: 64, height: 7)
-                    .opacity(0.38)
-                    .help("Hover to reveal Notch Shelf")
+                VStack(spacing: 0) {
+                    if shouldExtendCollapsedHotZone {
+                        Color.clear
+                            .frame(height: FloatingLauncherLayout.hoverZoneHeight + topObstructionHeight)
+                    }
+                    Capsule()
+                        .fill(.regularMaterial)
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.primary.opacity(0.16), lineWidth: 1)
+                        )
+                        .frame(width: 64, height: 7)
+                        .opacity(0.38)
+                        .help("Hover to reveal Notch Shelf")
+                        .frame(height: FloatingLauncherLayout.collapsedSize.height)
+                }
             }
         }
         .frame(
-            width: isExpanded ? Metrics.expandedControlWidth : Metrics.collapsedWidth,
-            height: isExpanded ? expandedTotalHeight : Metrics.collapsedHeight
+            width: isExpanded ? FloatingLauncherLayout.expandedControlSize.width : collapsedWindowSize.width,
+            height: isExpanded ? expandedTotalHeight : collapsedWindowSize.height
         )
         .contentShape(Rectangle())
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.14)) {
-                isExpanded = hovering
+        .onHover(perform: handleHover)
+    }
+
+    private func handleHover(_ hovering: Bool) {
+        if hovering {
+            if !isExpanded {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    isExpanded = true
+                }
+                hoverChanged(true)
             }
-            hoverChanged(hovering)
-            if hovering {
+
+            if !openedDuringCurrentHover {
+                openedDuringCurrentHover = true
                 openShelf()
             }
+        } else {
+            openedDuringCurrentHover = false
+            guard isExpanded else { return }
+            withAnimation(.easeOut(duration: 0.14)) {
+                isExpanded = false
+            }
+            hoverChanged(false)
         }
     }
 }

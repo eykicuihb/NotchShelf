@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import NotchShelfCore
 
@@ -59,5 +60,26 @@ let apps = catalog.shelfApps(from: [
 check(apps.map(\.displayName) == ["Menu Utility", "Finder"], "catalog should filter, deduplicate, and sort P0 shelf apps")
 check(apps[0].isActive, "active app should be preserved")
 check(apps[0].activationKind == .accessory, "accessory app kind should be preserved")
+
+let externalCollapsedSize = FloatingLauncherLayout.collapsedWindowSize(topObstructionHeight: 0)
+check(externalCollapsedSize.width == 92, "external collapsed launcher should stay narrow")
+check(externalCollapsedSize.height == 14, "external collapsed launcher should stay short")
+
+let notchedTopObstruction: CGFloat = 28
+let notchedCollapsedSize = FloatingLauncherLayout.collapsedWindowSize(
+    topObstructionHeight: notchedTopObstruction
+)
+check(notchedCollapsedSize.width == 176, "notched collapsed launcher should cover the notch-width hot zone")
+check(
+    notchedCollapsedSize.height == 82,
+    "notched collapsed launcher should extend below the top obstruction"
+)
+
+let expandedSize = FloatingLauncherLayout.expandedWindowSize(topObstructionHeight: notchedTopObstruction)
+check(expandedSize.width == 176, "expanded launcher width should match the visible control width")
+check(expandedSize.height == 106, "expanded launcher should keep controls below the obstruction")
+
+let clippedObstruction = FloatingLauncherLayout.topObstructionHeight(frameMaxY: 900, visibleFrameMaxY: 940)
+check(clippedObstruction == 0, "top obstruction should never be negative")
 
 print("NotchShelfCoreChecks passed")

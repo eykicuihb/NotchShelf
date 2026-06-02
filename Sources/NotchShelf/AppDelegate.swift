@@ -1,20 +1,10 @@
 import AppKit
 import Carbon
+import NotchShelfCore
 import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private enum FloatingLauncherMetrics {
-        static let collapsedSize = NSSize(width: 92, height: 14)
-        static let expandedControlSize = NSSize(width: 176, height: 38)
-        static let hoverZoneHeight: CGFloat = 40
-        static let topInset: CGFloat = 3
-
-        static func topObstructionHeight(for screen: NSScreen) -> CGFloat {
-            screen.frame.maxY - screen.visibleFrame.maxY
-        }
-    }
-
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var launcherWindow: NSPanel?
@@ -146,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func configureFloatingLauncher() {
-        let topObstruction = NSScreen.main.map(FloatingLauncherMetrics.topObstructionHeight) ?? 0
+        let topObstruction = NSScreen.main.map(topObstructionHeight) ?? 0
         let launcherView = FloatingLauncherView(
             topObstructionHeight: topObstruction,
             openShelf: { [weak self] in
@@ -160,7 +150,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         )
         let hostingView = NSHostingView(rootView: launcherView)
-        hostingView.frame = NSRect(origin: .zero, size: FloatingLauncherMetrics.collapsedSize)
+        hostingView.frame = NSRect(
+            origin: .zero,
+            size: FloatingLauncherLayout.collapsedWindowSize(topObstructionHeight: topObstruction)
+        )
 
         let panel = NSPanel(
             contentRect: hostingView.frame,
@@ -170,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         panel.contentView = hostingView
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.isOpaque = false
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
@@ -182,11 +175,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setFloatingLauncherExpanded(_ isExpanded: Bool) {
         guard let panel = launcherWindow, let screen = NSScreen.main else { return }
-        let topObstruction = FloatingLauncherMetrics.topObstructionHeight(for: screen)
+        let topObstruction = topObstructionHeight(for: screen)
         let size = isExpanded
-            ? NSSize(width: FloatingLauncherMetrics.expandedControlSize.width,
-                     height: FloatingLauncherMetrics.hoverZoneHeight + topObstruction + FloatingLauncherMetrics.expandedControlSize.height)
-            : FloatingLauncherMetrics.collapsedSize
+            ? FloatingLauncherLayout.expandedWindowSize(topObstructionHeight: topObstruction)
+            : FloatingLauncherLayout.collapsedWindowSize(topObstructionHeight: topObstruction)
         panel.setContentSize(size)
         panel.contentView?.frame = NSRect(origin: .zero, size: size)
         positionFloatingLauncher(panel, isExpanded: isExpanded)
@@ -197,8 +189,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screenFrame = screen.frame
         let panelSize = panel.frame.size
         let x = screenFrame.midX - panelSize.width / 2
-        let y = screenFrame.maxY - panelSize.height - FloatingLauncherMetrics.topInset
+        let y = screenFrame.maxY - panelSize.height - FloatingLauncherLayout.topInset
         panel.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    private func topObstructionHeight(for screen: NSScreen) -> CGFloat {
+        FloatingLauncherLayout.topObstructionHeight(
+            frameMaxY: screen.frame.maxY,
+            visibleFrameMaxY: screen.visibleFrame.maxY
+        )
     }
 
     @objc private func toggleShelf() {

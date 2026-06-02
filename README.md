@@ -24,7 +24,7 @@ open dist/NotchShelf.app
 
 The app runs as a macOS accessory app. It shows a menu bar item plus a tiny collapsed hover target at the top center of the screen. Move the pointer over the notch/top-center area to reveal the launcher and open the shelf popover directly, showing the status bar snapshot and running app icons. The expanded launcher includes a `Notch Shelf` button for explicit open actions.
 
-On MacBook displays with a notch, the expanded launcher automatically positions below the notch obstruction while keeping a transparent hover zone anchored at the original top-center position for smooth hover transitions. On non-notched displays, the launcher uses conservative menu bar clearance.
+On MacBook displays with a notch, the collapsed launcher uses a wider transparent hot zone that reaches below the notch/menu bar obstruction, so hovering near the built-in notch can trigger the shelf even when the tiny visible pill would otherwise sit in the blocked top-center area. The expanded launcher automatically positions below the obstruction while keeping a transparent hover zone anchored at the original top-center position for smooth hover transitions. On non-notched displays, the launcher keeps a small conservative top-center target.
 
 **Keyboard shortcut**: Press `Control-Option-Command-N` to toggle the shelf from anywhere. The shortcut refreshes the running app list and status bar snapshot before opening, matching the mouse-open behavior. If another app has registered the same shortcut, Notch Shelf's registration may fail silently; the shelf still works through the menu bar item and hover launcher.
 

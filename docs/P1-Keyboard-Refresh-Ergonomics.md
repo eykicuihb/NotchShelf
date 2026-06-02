@@ -28,6 +28,7 @@ Required behavior:
 - The command refreshes the running app list and status bar snapshot before showing the shelf, matching the existing mouse-open behavior.
 - If a global hotkey is implemented, use public macOS APIs only, unregister it on termination, remove any installed event handler on termination, and keep failure silent/non-fatal so the app still works through the status item and hover launcher.
 - If Carbon hotkey APIs are used, pass the delegate through `Unmanaged.passUnretained(self).toOpaque()` and recover it with `Unmanaged<AppDelegate>.fromOpaque(...).takeUnretainedValue()` instead of unsafe class bitcasts.
+- If Carbon hotkey APIs are used, install the hotkey event handler on a concrete non-nil event target and register the hotkey with the same concrete target, such as `GetApplicationEventTarget()` or `GetEventDispatcherTarget()`.
 - The shelf header refresh button refreshes both the running app list and the status bar snapshot.
 - Refresh buttons keep stable icon-sized frames and tooltips so the shelf does not resize or jitter.
 - README documents the new keyboard/menu command and keeps the status bar snapshot limitations accurate. README must not claim right-click status item menu access unless that behavior is actually implemented without breaking left-click toggle.

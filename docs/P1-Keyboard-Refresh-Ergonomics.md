@@ -24,11 +24,13 @@ Implement only the P1.3 slice for Notch Shelf: add a low-risk keyboard/menu comm
 Required behavior:
 
 - Add a public-API keyboard/menu command for opening or toggling Notch Shelf. Prefer `Control-Option-Command-N` so it avoids common Spotlight shortcuts.
+- Preserve the existing status bar item left-click behavior: clicking the Notch Shelf status item must still directly toggle the shelf popover. Do not assign `statusItem.menu` or turn the existing status item click into a menu-first interaction.
 - The command refreshes the running app list and status bar snapshot before showing the shelf, matching the existing mouse-open behavior.
-- If a global hotkey is implemented, use public macOS APIs only, unregister it on termination, and keep failure silent/non-fatal so the app still works through the status item and hover launcher.
+- If a global hotkey is implemented, use public macOS APIs only, unregister it on termination, remove any installed event handler on termination, and keep failure silent/non-fatal so the app still works through the status item and hover launcher.
+- If Carbon hotkey APIs are used, pass the delegate through `Unmanaged.passUnretained(self).toOpaque()` and recover it with `Unmanaged<AppDelegate>.fromOpaque(...).takeUnretainedValue()` instead of unsafe class bitcasts.
 - The shelf header refresh button refreshes both the running app list and the status bar snapshot.
 - Refresh buttons keep stable icon-sized frames and tooltips so the shelf does not resize or jitter.
-- README documents the new keyboard/menu command and keeps the status bar snapshot limitations accurate.
+- README documents the new keyboard/menu command and keeps the status bar snapshot limitations accurate. README must not claim right-click status item menu access unless that behavior is actually implemented without breaking left-click toggle.
 - The implementation stays local-only and does not introduce Accessibility prompts, event taps, private status item APIs, or third-party dependencies.
 
 ## Acceptance

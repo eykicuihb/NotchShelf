@@ -10,6 +10,7 @@ The P0 app does not try to scrape or clone hidden third-party `NSStatusItem` ins
 - a notch-adjacent popover shelf
 - a live snapshot of the visible right-side status bar area
 - running app icons, names, and quick activation
+- a global keyboard shortcut to toggle the shelf without reaching for the pointer
 - local-only behavior with no network dependency
 
 ## Run
@@ -25,7 +26,11 @@ The app runs as a macOS accessory app. It shows a menu bar item plus a tiny coll
 
 On MacBook displays with a notch, the expanded launcher automatically positions below the notch obstruction while keeping a transparent hover zone anchored at the original top-center position for smooth hover transitions. On non-notched displays, the launcher uses conservative menu bar clearance.
 
+**Keyboard shortcut**: Press `Control-Option-Command-N` to toggle the shelf from anywhere. The shortcut refreshes the running app list and status bar snapshot before opening, matching the mouse-open behavior. If another app has registered the same shortcut, Notch Shelf's registration may fail silently; the shelf still works through the menu bar item and hover launcher.
+
 Click `Notch Shelf`, then look at the top of the popover for `Status bar snapshot`. That strip mirrors the currently visible right side of the menu bar.
+
+The shelf header includes a refresh button that refreshes both the running app list and the status bar snapshot. The snapshot strip has its own refresh button for refreshing just the snapshot.
 
 **Screen & System Audio Recording Permission**: The snapshot requires macOS Screen & System Audio Recording permission. If the snapshot shows "Screen capture unavailable", open System Settings → Privacy & Security → Screen & System Audio Recording and enable Notch Shelf. After granting permission, click the refresh button in the snapshot strip.
 

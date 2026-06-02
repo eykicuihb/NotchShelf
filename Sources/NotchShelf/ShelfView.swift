@@ -37,11 +37,12 @@ struct ShelfView: View {
                 Spacer()
                 Button {
                     appProvider.refresh()
+                    menuBarSnapshotProvider.captureNow()
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.borderless)
-                .help("Refresh running apps")
+                .help("Refresh apps and status bar snapshot")
 
                 Button {
                     quitApp()

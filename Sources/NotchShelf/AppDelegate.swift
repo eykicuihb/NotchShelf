@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 
 @MainActor
@@ -20,11 +21,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let appProvider = WorkspaceAppProvider()
     private let menuBarSnapshotProvider = MenuBarSnapshotProvider()
 
+    private var hotkeyRef: EventHotKeyRef?
+    private var eventHandler: EventHandlerRef?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureStatusItem()
         configurePopover()
         configureFloatingLauncher()
+        configureGlobalHotkey()
         menuBarSnapshotProvider.start()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        unregisterGlobalHotkey()
+    }
+
+    private func configureGlobalHotkey() {
+        // Control-Option-Command-N (keyCode 45 = 'N')
+        let modifiers: UInt32 = UInt32(controlKey) | UInt32(optionKey) | UInt32(cmdKey)
+        let keyCode: UInt32 = 45
+
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: OSType(kEventHotKeyPressed)
+        )
+
+        let handlerCallback: EventHandlerUPP = { _, event, userData -> OSStatus in
+            guard let userData else { return OSStatus(eventNotHandledErr) }
+            let delegate = Unmanaged<AppDelegate>.fromOpaque(userData).takeUnretainedValue()
+            Task { @MainActor in
+                delegate.handleGlobalHotkey()
+            }
+            return noErr
+        }
+
+        let eventTarget = GetApplicationEventTarget()
+        guard eventTarget != nil else { return }
+
+        var handler: EventHandlerRef?
+        let installStatus = InstallEventHandler(
+            eventTarget,
+            handlerCallback,
+            1,
+            &eventType,
+            Unmanaged.passUnretained(self).toOpaque(),
+            &handler
+        )
+
+        guard installStatus == noErr, handler != nil else { return }
+        eventHandler = handler
+
+        var hotkey: EventHotKeyRef?
+        let registerStatus = RegisterEventHotKey(
+            keyCode,
+            modifiers,
+            EventHotKeyID(signature: OSType(0x4E534846), id: 1), // "NSHF"
+            eventTarget,
+            0,
+            &hotkey
+        )
+
+        guard registerStatus == noErr, hotkey != nil else {
+            RemoveEventHandler(handler)
+            eventHandler = nil
+            return
+        }
+        hotkeyRef = hotkey
+    }
+
+    private func unregisterGlobalHotkey() {
+        if let hotkeyRef {
+            UnregisterEventHotKey(hotkeyRef)
+            self.hotkeyRef = nil
+        }
+        if let eventHandler {
+            RemoveEventHandler(eventHandler)
+            self.eventHandler = nil
+        }
+    }
+
+    private func handleGlobalHotkey() {
+        toggleShelfFromHotkey()
+    }
+
+    private func toggleShelfFromHotkey() {
+        guard let statusItem, let button = statusItem.button, popover != nil else { return }
+        toggleShelfPopover(relativeTo: button, edge: .minY)
     }
 
     private func configureStatusItem() {

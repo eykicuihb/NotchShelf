@@ -1,6 +1,8 @@
 .build/
 .swiftpm/
 dist/
+.autodev-workspaces/
+.autodev-artifacts/
 DerivedData/
 *.xcuserstate
 *.xcworkspace/xcuserdata/

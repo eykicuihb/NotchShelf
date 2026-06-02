@@ -5,7 +5,7 @@ states:
   active: [OPEN, IN_PROGRESS, REVIEW]
   terminal: [DONE, CANCELLED]
 executor:
-  default: codex
+  default: claude_code
   max_turns: 6
 workspace:
   root: .autodev-workspaces

@@ -25,7 +25,8 @@ Implement only the first P1 slice for Notch Shelf: keep the collapsed hover targ
 Required behavior:
 
 - Collapsed state remains a tiny top-center hover target.
-- Expanded state appears below the menu bar/notch obstruction, using public AppKit screen geometry.
+- Expanded state keeps a transparent hover hit area anchored over the original top-center hover target so the launcher does not instantly collapse or flicker when the pointer stays near the top edge.
+- Only the visible expanded controls move below the menu bar/notch obstruction, using public AppKit screen geometry.
 - Screens without a notch still get a natural top-center launcher position with conservative spacing.
 - The popover still opens from the floating launcher and remains visually connected to it.
 - The app stays local-only and does not introduce private status item APIs.

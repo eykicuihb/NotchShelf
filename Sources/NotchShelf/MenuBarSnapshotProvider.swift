@@ -2,10 +2,15 @@ import AppKit
 import Combine
 import CoreGraphics
 
+enum SnapshotState {
+    case waiting
+    case captured(NSImage)
+    case unavailable
+}
+
 @MainActor
 final class MenuBarSnapshotProvider: ObservableObject {
-    @Published private(set) var snapshot: NSImage?
-    @Published private(set) var captureFailed = false
+    @Published private(set) var state: SnapshotState = .waiting
 
     private var timer: Timer?
 
@@ -22,12 +27,11 @@ final class MenuBarSnapshotProvider: ObservableObject {
 
     func captureNow() {
         guard let image = captureRightSideMenuBar() else {
-            captureFailed = true
+            state = .unavailable
             return
         }
 
-        snapshot = image
-        captureFailed = false
+        state = .captured(image)
     }
 
     private func captureRightSideMenuBar() -> NSImage? {

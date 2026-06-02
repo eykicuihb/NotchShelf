@@ -25,7 +25,11 @@ The app runs as a macOS accessory app. It shows a menu bar item plus a tiny coll
 
 On MacBook displays with a notch, the expanded launcher automatically positions below the notch obstruction while keeping a transparent hover zone anchored at the original top-center position for smooth hover transitions. On non-notched displays, the launcher uses conservative menu bar clearance.
 
-Click `Notch Shelf`, then look at the top of the popover for `Status bar snapshot`. That strip mirrors the currently visible right side of the menu bar. It may require macOS Screen & System Audio Recording permission because it is screen-capturing that menu bar region.
+Click `Notch Shelf`, then look at the top of the popover for `Status bar snapshot`. That strip mirrors the currently visible right side of the menu bar.
+
+**Screen Recording Permission**: The snapshot requires macOS Screen & System Audio Recording permission. If the snapshot shows "Screen capture unavailable", open System Settings → Privacy & Security → Screen Recording and enable Notch Shelf. After granting permission, click the refresh button in the snapshot strip.
+
+The snapshot mirrors only visible menu bar pixels. It does not reveal hidden or clipped status items. macOS does not provide a public API to access status items that have been moved behind the notch or clipped by menu bar crowding.
 
 For development, you can still run it directly from SwiftPM:
 

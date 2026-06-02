@@ -132,20 +132,41 @@ private struct MenuBarSnapshotStrip: View {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(nsColor: .controlBackgroundColor))
 
-                if let snapshot = provider.snapshot {
-                    Image(nsImage: snapshot)
+                switch provider.state {
+                case .waiting:
+                    HStack(spacing: 8) {
+                        Image(systemName: "camera.metering.unknown")
+                        Text("Waiting for snapshot")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                case .captured(let image):
+                    Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
                         .padding(.horizontal, 6)
                         .padding(.vertical, 5)
-                } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: "camera.metering.unknown")
-                        Text(provider.captureFailed ? "Screen capture unavailable" : "Waiting for snapshot")
+
+                case .unavailable:
+                    VStack(spacing: 4) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "camera.metering.unknown")
+                            Text("Screen capture unavailable")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                        Button("Enable Screen Recording in System Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .font(.caption2)
+                        .buttonStyle(.link)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
                 }
             }
             .frame(height: 52)

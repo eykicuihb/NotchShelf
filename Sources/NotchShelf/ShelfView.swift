@@ -1,5 +1,9 @@
 import SwiftUI
 
+private enum ShelfMetrics {
+    static let toolbarIconButtonSize: CGFloat = 24
+}
+
 struct ShelfView: View {
     @ObservedObject var appProvider: WorkspaceAppProvider
     @ObservedObject var menuBarSnapshotProvider: MenuBarSnapshotProvider
@@ -40,16 +44,20 @@ struct ShelfView: View {
                     menuBarSnapshotProvider.captureNow()
                 } label: {
                     Image(systemName: "arrow.clockwise")
+                        .frame(width: ShelfMetrics.toolbarIconButtonSize, height: ShelfMetrics.toolbarIconButtonSize)
                 }
                 .buttonStyle(.borderless)
+                .frame(width: ShelfMetrics.toolbarIconButtonSize, height: ShelfMetrics.toolbarIconButtonSize)
                 .help("Refresh apps and status bar snapshot")
 
                 Button {
                     quitApp()
                 } label: {
                     Image(systemName: "power")
+                        .frame(width: ShelfMetrics.toolbarIconButtonSize, height: ShelfMetrics.toolbarIconButtonSize)
                 }
                 .buttonStyle(.borderless)
+                .frame(width: ShelfMetrics.toolbarIconButtonSize, height: ShelfMetrics.toolbarIconButtonSize)
                 .help("Quit Notch Shelf")
             }
 
@@ -124,8 +132,10 @@ private struct MenuBarSnapshotStrip: View {
                     provider.captureNow()
                 } label: {
                     Image(systemName: "arrow.clockwise")
+                        .frame(width: ShelfMetrics.toolbarIconButtonSize, height: ShelfMetrics.toolbarIconButtonSize)
                 }
                 .buttonStyle(.borderless)
+                .frame(width: ShelfMetrics.toolbarIconButtonSize, height: ShelfMetrics.toolbarIconButtonSize)
                 .help("Refresh status bar snapshot")
             }
 

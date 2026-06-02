@@ -158,7 +158,7 @@ private struct MenuBarSnapshotStrip: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                        Button("Enable Screen Recording in System Settings") {
+                        Button("Open Screen & System Audio Settings") {
                             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
                                 NSWorkspace.shared.open(url)
                             }

@@ -1,0 +1,50 @@
+# Notch Shelf
+
+Notch Shelf is a small macOS menu bar utility for people who lose status bar icons when the menu bar gets crowded or split by a MacBook notch.
+
+The P0 app does not try to scrape or clone hidden third-party `NSStatusItem` instances. macOS does not provide a stable public API for that. Instead, Notch Shelf gives crowded menu bar apps a second, trustworthy access surface:
+
+- a single compact menu bar button
+- a notch-position hover launcher that stays collapsed until the pointer moves over it
+- a notch-adjacent popover shelf
+- a live snapshot of the visible right-side status bar area
+- running app icons, names, and quick activation
+- local-only behavior with no network dependency
+
+## Run
+
+For normal local use, build and open the app bundle:
+
+```bash
+./scripts/build-app.sh
+open dist/NotchShelf.app
+```
+
+The app runs as a macOS accessory app. It shows a menu bar item plus a tiny collapsed hover target at the top center of the screen. Move the pointer over the notch/top-center area to reveal the `Notch Shelf` launcher, then click it to open the shelf.
+
+Click `Notch Shelf`, then look at the top of the popover for `Status bar snapshot`. That strip mirrors the currently visible right side of the menu bar. It may require macOS Screen & System Audio Recording permission because it is screen-capturing that menu bar region.
+
+For development, you can still run it directly from SwiftPM:
+
+```bash
+swift run NotchShelf
+```
+
+Keep the terminal process alive when using `swift run`; closing it quits the app.
+
+## Verify
+
+```bash
+swift build
+swift run NotchShelfCoreChecks
+```
+
+`swift test` is intentionally not the default check in this prototype because the current machine only has Xcode Command Line Tools selected, and that environment does not expose Apple's test frameworks reliably. The core check executable keeps P0 logic verifiable until this repo grows a full Xcode project or CI toolchain.
+
+## Product Boundary
+
+This repository is an independent target application. It can be developed through AutoDev as a generic target repo, but it is not AutoDev framework code.
+
+P0 intentionally avoids Accessibility permissions. Later phases may add optional Accessibility-powered detection, but only behind explicit user consent.
+
+P0 does not expose hidden status items that macOS has already clipped or moved behind the notch. The live snapshot only mirrors visible menu bar pixels. Showing and controlling hidden third-party status items requires a later design using Accessibility, app-specific adapters, or private APIs with explicit tradeoffs.

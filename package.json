@@ -1,8 +1,12 @@
 {
-  "name": "notch-shelf-macos",
+  "name": "notchshelf",
   "version": "0.1.0",
-  "private": true,
   "description": "macOS notch shelf for live system resources and lightweight app controls.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eykicuihb/NotchShelf.git"
+  },
   "scripts": {
     "build": "swift build",
     "check": "swift build && swift run NotchShelfCoreChecks",

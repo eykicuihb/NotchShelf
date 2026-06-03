@@ -98,6 +98,18 @@ check(
     ProcessResourceSnapshot.rankedUsage(from: processRows, limit: 3).map(\.displayName) == ["launchd", "Preview", "Tiny"],
     "ranked usage should keep low-usage apps visible so the shelf always has controls"
 )
+check(
+    ShelfClickDismissalPolicy.shouldCloseShelf(isShelfVisible: true, clickIsInsideShelf: false),
+    "visible shelf should close on outside click"
+)
+check(
+    !ShelfClickDismissalPolicy.shouldCloseShelf(isShelfVisible: true, clickIsInsideShelf: true),
+    "visible shelf should stay open on inside click"
+)
+check(
+    !ShelfClickDismissalPolicy.shouldCloseShelf(isShelfVisible: false, clickIsInsideShelf: false),
+    "hidden shelf should ignore outside clicks"
+)
 
 let policy = ResourceActionPolicy(currentProcessIdentifier: 999, currentUserIdentifier: 501)
 check(policy.action(for: processRows[1]).allowsQuit, "ordinary user GUI app should allow quit")

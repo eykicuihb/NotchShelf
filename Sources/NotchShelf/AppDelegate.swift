@@ -9,6 +9,65 @@ private final class ResourceShelfPanel: NSPanel {
     override var canBecomeMain: Bool { true }
 }
 
+private final class ShelfDismissalShieldPanel: NSPanel {
+    private let closeShelf: () -> Void
+
+    init(contentRect: NSRect, closeShelf: @escaping () -> Void) {
+        self.closeShelf = closeShelf
+        super.init(
+            contentRect: contentRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            closeShelf()
+        default:
+            super.sendEvent(event)
+        }
+    }
+}
+
+private final class ShelfDismissalShieldView: NSView {
+    private let closeShelf: () -> Void
+
+    init(frame: NSRect, closeShelf: @escaping () -> Void) {
+        self.closeShelf = closeShelf
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.001).cgColor
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        closeShelf()
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        closeShelf()
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        closeShelf()
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var shelfWindow: NSPanel?
@@ -19,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let sensorEnhancementProvider = SensorEnhancementProvider()
     private let resourceActionController = ResourceActionController()
     private var cancellables: Set<AnyCancellable> = []
+    private var dismissalShieldWindows: [NSPanel] = []
 
     private var hotkeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
@@ -38,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         unregisterGlobalHotkey()
+        hideDismissalShieldWindows()
         stopResourceProviders()
     }
 
@@ -247,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func showShelfWindow() {
         guard let shelfWindow else { return }
         positionShelfWindow(shelfWindow)
+        showDismissalShieldWindows()
         shelfWindow.orderFrontRegardless()
         shelfWindow.makeKeyAndOrderFront(nil)
         startResourceProviders()
@@ -254,6 +316,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func closeShelfWindow() {
         shelfWindow?.orderOut(nil)
+        hideDismissalShieldWindows()
+    }
+
+    private func showDismissalShieldWindows() {
+        hideDismissalShieldWindows()
+        dismissalShieldWindows = NSScreen.screens.map { screen in
+            let shieldView = ShelfDismissalShieldView(
+                frame: NSRect(origin: .zero, size: screen.frame.size)
+            ) { [weak self] in
+                Task { @MainActor in
+                    self?.closeShelfFromDismissalShield()
+                }
+            }
+            shieldView.autoresizingMask = [.width, .height]
+            let panel = ShelfDismissalShieldPanel(contentRect: screen.frame) { [weak self] in
+                Task { @MainActor in
+                    self?.closeShelfFromDismissalShield()
+                }
+            }
+            panel.contentView = shieldView
+            panel.backgroundColor = .clear
+            panel.hasShadow = false
+            panel.isOpaque = false
+            panel.ignoresMouseEvents = false
+            panel.level = .statusBar
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            panel.hidesOnDeactivate = false
+            panel.isReleasedWhenClosed = false
+            panel.orderFrontRegardless()
+            return panel
+        }
+    }
+
+    private func hideDismissalShieldWindows() {
+        dismissalShieldWindows.forEach { $0.orderOut(nil) }
+        dismissalShieldWindows.removeAll()
+    }
+
+    private func closeShelfFromDismissalShield() {
+        let shouldClose = ShelfClickDismissalPolicy.shouldCloseShelf(
+            isShelfVisible: shelfWindow?.isVisible == true,
+            clickIsInsideShelf: false
+        )
+        if shouldClose {
+            closeShelfWindow()
+        }
     }
 
     private func positionShelfWindow(_ panel: NSPanel) {
@@ -279,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        hideDismissalShieldWindows()
         sensorEnhancementProvider.stop()
     }
 }

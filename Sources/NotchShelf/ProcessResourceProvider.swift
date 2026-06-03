@@ -51,7 +51,7 @@ final class ProcessResourceProvider: ObservableObject {
                 )
             }
 
-            processes = ProcessResourceSnapshot.highUsage(from: snapshots, limit: 7).map { snapshot in
+            processes = ProcessResourceSnapshot.rankedUsage(from: snapshots, limit: 8).map { snapshot in
                 let icon = NSRunningApplication(processIdentifier: snapshot.processIdentifier)?.icon
                     ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
                     ?? NSImage()
@@ -90,11 +90,11 @@ private extension ProcessResourceProvider {
 
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = Pipe()
+        process.standardError = pipe
         try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
 
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
         let output = String(data: data, encoding: .utf8) ?? ""
         return output.split(separator: "\n").compactMap { ProcessUsageSample.parsePSRow(String($0)) }
     }

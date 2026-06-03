@@ -5,4 +5,6 @@ let delegate = AppDelegate()
 
 application.delegate = delegate
 application.setActivationPolicy(.accessory)
-application.run()
+withExtendedLifetime(delegate) {
+    application.run()
+}

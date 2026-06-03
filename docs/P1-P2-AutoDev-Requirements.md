@@ -2,7 +2,7 @@
 
 ## Context
 
-Notch Shelf is a macOS accessory app that opens a resource shelf from the notch/top-center area. P0 provides a transparent hover zone, a popover shelf, live CPU/memory/disk/network/battery metrics, high-usage ordinary app rows, safe Quit, confirmed Force Quit, optional-sensor placeholders, and local-only behavior.
+Notch Shelf is a macOS accessory app that opens a resource shelf from the notch/top-center area. P0 provides a menu bar CPU readout, a transparent hover zone, a shelf window, live CPU/memory/disk/network/battery metrics, top ordinary app rows, Limit/Restore, Pause/Resume, safe Quit, confirmed Force Quit, optional-sensor placeholders, and local-only behavior.
 
 This repo is an AutoDev target application. It is not AutoDev framework code.
 
@@ -16,8 +16,8 @@ Acceptance:
 - The top-center entry point is an invisible hover target, not a persistent pill or expanded button.
 - Hovering the notch/top-center target opens the shelf directly.
 - Positioning works on screens with and without a notch by using public screen geometry and conservative fallback spacing.
-- The popover opens below the transparent hot zone so it is not hidden by the notch/menu bar obstruction.
-- Opening the shelf starts resource providers and closing it stops or reduces polling.
+- The shelf window opens below the transparent hot zone so it is not hidden by the notch/menu bar obstruction.
+- Resource providers start on launch so the menu bar readout and shelf stay live.
 - `npm test` passes.
 
 Suggested owned paths:
@@ -49,7 +49,9 @@ Problem: a resource shelf should help the user act quickly when a machine feels 
 
 Acceptance:
 - Let users configure local warning thresholds for CPU and memory.
-- Allow an ignored-app list so expected heavy apps can be hidden from the high-usage section.
+- Allow an ignored-app list so expected heavy apps can be hidden from the top resource app section.
+- Preserve clear limited/paused state across app-list refreshes when the pid is still alive.
+- Keep Limit/Restore and Pause/Resume disabled for Notch Shelf itself, system processes, root-owned processes, other-user processes, and unknown non-app rows.
 - Keep Force Quit behind confirmation.
 - Never enable Quit or Force Quit for Notch Shelf itself, system processes, root-owned processes, or unknown non-app rows.
 - `npm test` passes.
@@ -96,7 +98,6 @@ swift run NotchShelfCoreChecks
 ./scripts/build-app.sh
 ```
 
-For manual permission verification, use:
 For manual bundle verification, use:
 
 ```bash

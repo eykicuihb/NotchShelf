@@ -83,8 +83,14 @@ public struct ProcessResourceSnapshot: Identifiable, Equatable, Sendable {
     }
 
     public static func highUsage(from snapshots: [ProcessResourceSnapshot], limit: Int) -> [ProcessResourceSnapshot] {
-        snapshots
+        rankedUsage(from: snapshots, limit: snapshots.count)
             .filter { $0.cpuPercent >= 1 || $0.residentMemoryBytes >= 100 * 1024 * 1024 }
+            .prefix(max(0, limit))
+            .map { $0 }
+    }
+
+    public static func rankedUsage(from snapshots: [ProcessResourceSnapshot], limit: Int) -> [ProcessResourceSnapshot] {
+        snapshots
             .sorted { lhs, rhs in
                 let lhsScore = lhs.cpuPercent + Double(lhs.residentMemoryBytes) / Double(1024 * 1024 * 1024)
                 let rhsScore = rhs.cpuPercent + Double(rhs.residentMemoryBytes) / Double(1024 * 1024 * 1024)

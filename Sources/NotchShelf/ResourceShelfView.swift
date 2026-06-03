@@ -10,6 +10,7 @@ struct ResourceShelfView: View {
     @ObservedObject var processProvider: ProcessResourceProvider
     @ObservedObject var sensorProvider: SensorEnhancementProvider
     @ObservedObject var actionController: ResourceActionController
+    let closeShelf: () -> Void
     let quitApp: () -> Void
 
     @State private var forceQuitCandidate: ProcessResourceSnapshot?
@@ -19,12 +20,18 @@ struct ResourceShelfView: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             vitalsGrid
-            highUsageSection
+            resourceAppSection
             sensorSection
             Spacer(minLength: 0)
         }
         .padding(16)
         .frame(width: 480, height: 580)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
         .confirmationDialog(
             "Force quit app?",
             isPresented: Binding(
@@ -73,6 +80,15 @@ private extension ResourceShelfView {
             }
             .buttonStyle(.borderless)
             .help("Refresh resource data")
+
+            Button {
+                closeShelf()
+            } label: {
+                Image(systemName: "xmark")
+                    .frame(width: ResourceShelfMetrics.toolbarIconButtonSize, height: ResourceShelfMetrics.toolbarIconButtonSize)
+            }
+            .buttonStyle(.borderless)
+            .help("Close Resource Shelf")
 
             Button {
                 quitApp()
@@ -126,19 +142,19 @@ private extension ResourceShelfView {
             VitalCard(
                 title: "Actions",
                 symbolName: "bolt.horizontal.circle",
-                value: "\(processProvider.processes.count) hot apps",
-                subtitle: "quit controls ready",
+                value: "\(processProvider.processes.count) apps",
+                subtitle: "limit controls ready",
                 progress: nil
             )
         }
     }
 
-    var highUsageSection: some View {
+    var resourceAppSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "flame")
                     .font(.callout)
-                Text("High-Usage Apps")
+                Text("Top Resource Apps")
                     .font(.callout.weight(.semibold))
                 Spacer()
                 Button {
@@ -154,13 +170,31 @@ private extension ResourceShelfView {
             if let lastError = processProvider.lastError {
                 ResourceMessage(symbolName: "exclamationmark.triangle", message: lastError)
             } else if processProvider.processes.isEmpty {
-                ResourceMessage(symbolName: "checkmark.circle", message: "No ordinary app is using notable CPU or memory right now.")
+                ResourceMessage(symbolName: "checkmark.circle", message: "No manageable user apps were found.")
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
                         ForEach(processProvider.processes) { process in
                             HighUsageProcessRow(
                                 process: process,
+                                isLimited: actionController.isLimited(process.snapshot),
+                                isPaused: actionController.isPaused(process.snapshot),
+                                limit: {
+                                    actionController.limit(process.snapshot, decision: process.action)
+                                    processProvider.refresh()
+                                },
+                                restore: {
+                                    actionController.restoreLimit(process.snapshot, decision: process.action)
+                                    processProvider.refresh()
+                                },
+                                pause: {
+                                    actionController.pause(process.snapshot, decision: process.action)
+                                    processProvider.refresh()
+                                },
+                                resume: {
+                                    actionController.resume(process.snapshot, decision: process.action)
+                                    processProvider.refresh()
+                                },
                                 quit: {
                                     actionController.quit(process.snapshot, decision: process.action)
                                     processProvider.refresh()
@@ -323,6 +357,12 @@ private struct UsageBar: View {
 
 private struct HighUsageProcessRow: View {
     let process: DisplayProcessResource
+    let isLimited: Bool
+    let isPaused: Bool
+    let limit: () -> Void
+    let restore: () -> Void
+    let pause: () -> Void
+    let resume: () -> Void
     let quit: () -> Void
     let requestForceQuit: () -> Void
 
@@ -340,6 +380,18 @@ private struct HighUsageProcessRow: View {
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    if isLimited {
+                        Text("Limited")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                    }
+                    if isPaused {
+                        Text("Paused")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .lineLimit(1)
+                    }
                     if !process.action.allowsQuit, let reason = process.action.reason {
                         Text(reason)
                             .font(.caption2)
@@ -357,6 +409,30 @@ private struct HighUsageProcessRow: View {
             }
 
             Spacer(minLength: 8)
+
+            Button(action: isLimited ? restore : limit) {
+                Image(systemName: isLimited ? "arrow.uturn.up.circle" : "arrow.down.circle")
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!process.action.allowsLimit)
+            .help(
+                process.action.allowsLimit
+                    ? (isLimited ? "Restore \(process.snapshot.displayName)" : "Limit \(process.snapshot.displayName)")
+                    : process.action.reason ?? "Read-only"
+            )
+
+            Button(action: isPaused ? resume : pause) {
+                Image(systemName: isPaused ? "play.circle" : "pause.circle")
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!process.action.allowsPause)
+            .help(
+                process.action.allowsPause
+                    ? (isPaused ? "Resume \(process.snapshot.displayName)" : "Pause \(process.snapshot.displayName)")
+                    : process.action.reason ?? "Read-only"
+            )
 
             Button(action: quit) {
                 Image(systemName: "power")

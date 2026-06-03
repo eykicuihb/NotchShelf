@@ -4,7 +4,7 @@ Date: 2026-06-03
 
 ## Summary
 
-Notch Shelf will pivot from a hidden status item viewer into a dynamic macOS resource shelf. The shelf opens from the existing notch hover zone or global shortcut and shows live system health, high-usage apps, and safe app actions.
+Notch Shelf will pivot from a hidden status item viewer into a dynamic macOS resource shelf. The shelf opens from the existing notch hover zone, menu bar CPU readout, or global shortcut and shows live system health, top resource apps, and safe app actions.
 
 The P0 product direction is "Vitals First": show the most useful resource signals at the top, then list the apps that are currently consuming resources, then reserve a compact sensor area for future enhanced data. The first implementation must be useful without administrator privileges or private APIs.
 
@@ -12,7 +12,7 @@ The P0 product direction is "Vitals First": show the most useful resource signal
 
 - Show live CPU, memory, disk, network, battery, and process usage inside the shelf.
 - Refresh dynamically while the shelf is open.
-- Surface high-usage ordinary apps with safe `Quit` actions.
+- Surface top ordinary apps with `Limit`, `Restore`, `Pause`, `Resume`, safe `Quit`, and confirmed `Force Quit` actions.
 - Offer `Force Quit` only after a normal quit fails or when the user explicitly escalates through confirmation.
 - Keep system and critical background processes read-only.
 - Reserve interfaces for optional enhanced sensors such as temperature, fans, and GPU without making them P0 blockers.
@@ -59,7 +59,7 @@ It publishes a single snapshot model so SwiftUI can render stable state without 
 
 ### `ProcessResourceProvider`
 
-Collects high-usage process and app snapshots on a slower timer than system vitals. It should prefer ordinary GUI apps and de-emphasize anonymous helper processes unless they are clearly associated with an app.
+Collects top process and app snapshots on a slower timer than system vitals. It should prefer ordinary GUI apps and de-emphasize anonymous helper processes unless they are clearly associated with an app.
 
 The provider records:
 
@@ -76,6 +76,8 @@ The provider records:
 Centralizes safety rules for process actions. It decides whether a process can show:
 
 - no action
+- `Limit` / `Restore`
+- `Pause` / `Resume`
 - `Quit`
 - `Force Quit` with confirmation
 
@@ -83,7 +85,7 @@ System processes, root-owned services, launch daemons, login agents, Notch Shelf
 
 ### `ResourceActionController`
 
-Performs user actions. It sends ordinary app termination first through `NSRunningApplication.terminate()` when the process maps to a running app. If that fails and the app remains alive, the UI may present a confirmation path for `forceTerminate()`.
+Performs user actions. It can move eligible same-user apps into or out of macOS background scheduling policy with `taskpolicy`, pause and resume eligible same-user apps with `SIGSTOP`/`SIGCONT`, and send ordinary app termination through `NSRunningApplication.terminate()` when the process maps to a running app. Force Quit stays behind confirmation.
 
 The controller returns explicit outcomes:
 
@@ -112,7 +114,7 @@ The view can render these as "Not enabled" or "Unavailable on this build." Futur
 - Start providers when the shelf opens.
 - Stop or reduce refresh when the shelf closes.
 - Update system vitals every 1 second while visible.
-- Update high-usage process data every 2 to 3 seconds while visible.
+- Update top process data every 2 to 3 seconds while the app is running.
 - Refresh immediately after a process action completes.
 - Keep timers on the main actor only for publishing; heavy collection should run off the main actor when needed.
 
@@ -131,14 +133,14 @@ Core checks should cover:
 - resource snapshot formatting
 - unavailable metric rendering states
 - process action policy for ordinary apps, system processes, Notch Shelf itself, and unknown processes
-- high-usage sorting and filtering
+- top resource app ranking and safety filtering
 - force-quit confirmation state
 
 Manual verification should cover:
 
 - opening the shelf from hover and global shortcut
 - live vitals changing while the shelf is open
-- high-usage app rows updating
+- top resource app rows updating
 - quitting a normal test app
 - system processes showing no destructive action
 - sensor section showing a clear unavailable state
@@ -153,7 +155,8 @@ The product copy should stop promising hidden status icon recovery. New copy sho
 
 - The shelf opens from the existing hover zone and global shortcut.
 - The first screen uses the Vitals First layout.
-- CPU, memory, disk, network, battery, and high-usage app data update dynamically.
+- CPU, memory, disk, network, battery, and top resource app data update dynamically.
+- Eligible app rows expose real Limit/Restore and Pause/Resume actions, not only Quit controls.
 - Ordinary GUI apps can be quit from the shelf.
 - Force Quit is gated by confirmation and is not shown for protected processes.
 - Sensor data is clearly marked as unavailable or not enabled without blocking the rest of the app.

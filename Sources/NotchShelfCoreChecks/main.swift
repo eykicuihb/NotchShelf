@@ -94,13 +94,19 @@ check(
     ProcessResourceSnapshot.highUsage(from: processRows, limit: 2).map(\.displayName) == ["launchd", "Preview"],
     "high usage sorting should rank rows by resource pressure"
 )
+check(
+    ProcessResourceSnapshot.rankedUsage(from: processRows, limit: 3).map(\.displayName) == ["launchd", "Preview", "Tiny"],
+    "ranked usage should keep low-usage apps visible so the shelf always has controls"
+)
 
 let policy = ResourceActionPolicy(currentProcessIdentifier: 999, currentUserIdentifier: 501)
 check(policy.action(for: processRows[1]).allowsQuit, "ordinary user GUI app should allow quit")
+check(policy.action(for: processRows[1]).allowsLimit, "ordinary user GUI app should allow resource limiting")
+check(policy.action(for: processRows[1]).allowsPause, "ordinary user GUI app should allow pause controls")
 check(!policy.action(for: processRows[0]).allowsQuit, "root system process should not allow quit")
+check(!policy.action(for: processRows[0]).allowsLimit, "root system process should not allow resource limiting")
 check(policy.action(for: processRows[0]).reason?.contains("system") == true, "system process should explain read-only state")
-check(
-    !policy.action(
+let selfAction = policy.action(
         for: ProcessResourceSnapshot(
             processIdentifier: 999,
             userIdentifier: 501,
@@ -113,8 +119,12 @@ check(
             isCurrentApp: true,
             iconKey: "dev.autodev.notchshelf"
         )
-    ).allowsQuit,
+)
+check(
+    !selfAction.allowsQuit,
     "current app should not allow self-quit through resource row"
 )
+check(!selfAction.allowsLimit, "current app should not allow limiting itself")
+check(!selfAction.allowsPause, "current app should not allow pausing itself")
 
 print("NotchShelfCoreChecks passed")

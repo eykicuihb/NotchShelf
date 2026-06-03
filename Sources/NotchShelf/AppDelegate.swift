@@ -1,28 +1,44 @@
 import AppKit
 import Carbon
+import Combine
 import NotchShelfCore
 import SwiftUI
 
+private final class ResourceShelfPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-    private var popover: NSPopover?
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private var shelfWindow: NSPanel?
     private var launcherWindow: NSPanel?
+    private var statusItem: NSStatusItem?
     private let systemMetricsProvider = SystemMetricsProvider()
     private let processResourceProvider = ProcessResourceProvider()
     private let sensorEnhancementProvider = SensorEnhancementProvider()
     private let resourceActionController = ResourceActionController()
+    private var cancellables: Set<AnyCancellable> = []
 
     private var hotkeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        configurePopover()
+        configureShelfWindow()
         configureFloatingLauncher()
+        configureStatusItem()
         configureGlobalHotkey()
+        bindStatusItem()
+        systemMetricsProvider.start()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            self?.showShelfFromStartupAnchor()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         unregisterGlobalHotkey()
+        stopResourceProviders()
     }
 
     private func configureGlobalHotkey() {
@@ -90,25 +106,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func handleGlobalHotkey() {
-        toggleShelfFromHotkey()
+        toggleShelfWindow()
     }
 
-    private func toggleShelfFromHotkey() {
-        guard let launcherView = launcherWindow?.contentView else { return }
-        toggleShelfPopover(relativeTo: launcherView, edge: .minY)
-    }
-
-    private func configurePopover() {
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentSize = NSSize(width: 480, height: 580)
-        popover.delegate = self
-        popover.contentViewController = NSHostingController(
+    private func configureShelfWindow() {
+        let contentView = NSHostingView(
             rootView: ResourceShelfView(
                 systemProvider: systemMetricsProvider,
                 processProvider: processResourceProvider,
                 sensorProvider: sensorEnhancementProvider,
                 actionController: resourceActionController,
+                closeShelf: { [weak self] in
+                    self?.closeShelfWindow()
+                },
                 quitApp: {
                     Task { @MainActor in
                         NSApplication.shared.terminate(nil)
@@ -116,7 +126,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 }
             )
         )
-        self.popover = popover
+        contentView.frame = NSRect(x: 0, y: 0, width: 480, height: 580)
+
+        let panel = ResourceShelfPanel(
+            contentRect: contentView.frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.contentView = contentView
+        panel.title = "Resource Shelf"
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        self.shelfWindow = panel
+    }
+
+    private func configureStatusItem() {
+        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = statusItem.button {
+            button.image = NSImage(
+                systemSymbolName: "gauge.with.dots.needle.bottom.50percent",
+                accessibilityDescription: "Resource Shelf"
+            )
+            button.imagePosition = .imageLeading
+            button.title = " --"
+            button.target = self
+            button.action = #selector(toggleShelfFromStatusItem)
+            button.toolTip = "Resource Shelf"
+        }
+        self.statusItem = statusItem
+    }
+
+    private func bindStatusItem() {
+        systemMetricsProvider.$snapshot
+            .sink { [weak self] snapshot in
+                self?.updateStatusItem(snapshot)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updateStatusItem(_ snapshot: SystemResourceSnapshot) {
+        guard let button = statusItem?.button else { return }
+        button.title = " \(snapshot.cpuUsage.map(ResourceFormat.percent) ?? "--")"
+    }
+
+    @objc private func toggleShelfFromStatusItem() {
+        toggleShelfWindow()
     }
 
     private func configureFloatingLauncher() {
@@ -168,22 +229,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func showShelfFromFloatingLauncher() {
-        guard let view = launcherWindow?.contentView else { return }
-        showShelf(relativeTo: view, edge: .minY)
+        showShelfWindow()
     }
 
-    private func toggleShelfPopover(relativeTo view: NSView, edge: NSRectEdge) {
-        guard let popover else { return }
-        if popover.isShown {
-            popover.performClose(nil)
+    private func showShelfFromStartupAnchor() {
+        showShelfWindow()
+    }
+
+    private func toggleShelfWindow() {
+        if shelfWindow?.isVisible == true {
+            closeShelfWindow()
         } else {
-            showShelf(relativeTo: view, edge: edge)
+            showShelfWindow()
         }
     }
 
-    private func showShelf(relativeTo view: NSView, edge: NSRectEdge) {
+    private func showShelfWindow() {
+        guard let shelfWindow else { return }
+        positionShelfWindow(shelfWindow)
+        shelfWindow.orderFrontRegardless()
+        shelfWindow.makeKeyAndOrderFront(nil)
         startResourceProviders()
-        popover?.show(relativeTo: view.bounds, of: view, preferredEdge: edge)
+    }
+
+    private func closeShelfWindow() {
+        shelfWindow?.orderOut(nil)
+    }
+
+    private func positionShelfWindow(_ panel: NSPanel) {
+        guard let screen = NSScreen.main else { return }
+        let screenFrame = screen.frame
+        let visibleFrame = screen.visibleFrame
+        let panelSize = panel.frame.size
+        let x = screenFrame.midX - panelSize.width / 2
+        let y = visibleFrame.maxY - panelSize.height - 8
+        panel.setFrameOrigin(NSPoint(x: x, y: y))
     }
 
     private func startResourceProviders() {
@@ -198,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sensorEnhancementProvider.stop()
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        stopResourceProviders()
+    func windowWillClose(_ notification: Notification) {
+        sensorEnhancementProvider.stop()
     }
 }

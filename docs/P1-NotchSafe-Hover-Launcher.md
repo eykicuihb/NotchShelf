@@ -25,9 +25,9 @@ Required behavior:
 
 - The entry point remains a transparent top-center hover target.
 - The app does not render a persistent top-screen pill or expanded hover controls.
-- The popover opens below the menu bar/notch obstruction, using public AppKit screen geometry.
+- The shelf window opens below the menu bar/notch obstruction, using public AppKit screen geometry.
 - Screens without a notch still get a natural top-center launcher position with conservative spacing.
-- The popover still opens from the floating hot zone.
+- The shelf window still opens from the floating hot zone.
 - The app stays local-only and does not introduce private status item APIs.
 
 ## Acceptance

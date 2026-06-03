@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let resourceActionController = ResourceActionController()
     private var cancellables: Set<AnyCancellable> = []
     private var dismissalShieldWindows: [NSPanel] = []
+    private var statusBarMetricKind = StatusBarMetricPreference.selectedKind()
 
     private var hotkeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
@@ -212,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.image = NSImage(
-                systemSymbolName: "gauge.with.dots.needle.bottom.50percent",
+                systemSymbolName: statusBarMetricKind.symbolName,
                 accessibilityDescription: "Resource Shelf"
             )
             button.imagePosition = .imageLeading
@@ -230,11 +231,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.updateStatusItem(snapshot)
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.statusBarMetricKind = StatusBarMetricPreference.selectedKind()
+                    self.updateStatusItem(self.systemMetricsProvider.snapshot)
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func updateStatusItem(_ snapshot: SystemResourceSnapshot) {
         guard let button = statusItem?.button else { return }
-        button.title = " \(snapshot.cpuUsage.map(ResourceFormat.percent) ?? "--")"
+        statusBarMetricKind = StatusBarMetricPreference.selectedKind()
+        button.image = NSImage(
+            systemSymbolName: statusBarMetricKind.symbolName,
+            accessibilityDescription: statusBarMetricKind.displayName
+        )
+        button.title = " \(StatusBarMetricFormatter.title(for: snapshot, kind: statusBarMetricKind))"
+        button.toolTip = "Resource Shelf - \(StatusBarMetricFormatter.tooltip(for: snapshot, kind: statusBarMetricKind))"
     }
 
     @objc private func toggleShelfFromStatusItem() {

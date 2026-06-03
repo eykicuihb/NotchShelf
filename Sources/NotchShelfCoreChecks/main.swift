@@ -44,6 +44,41 @@ check(metricSnapshot.cpuUsage == nil, "unavailable snapshot should not fake CPU 
 check(metricSnapshot.memory.usedBytes == nil, "unavailable snapshot should not fake memory usage")
 check(metricSnapshot.timestamp.timeIntervalSince1970 == 1_000, "unavailable snapshot should preserve timestamp")
 
+let statusSnapshot = SystemResourceSnapshot(
+    timestamp: Date(timeIntervalSince1970: 2_000),
+    cpuUsage: 0.34,
+    loadAverage: 1.2,
+    memory: MemorySnapshot(usedBytes: 6, totalBytes: 10, pressure: .nominal),
+    disk: DiskSnapshot(usedBytes: 3, totalBytes: 10, freeBytes: 7),
+    network: NetworkSnapshot(receiveBytesPerSecond: 1_250_000, transmitBytesPerSecond: 640_000),
+    battery: BatterySnapshot(level: 0.82, isCharging: false, powerSource: "Battery")
+)
+check(StatusBarMetricKind.defaultKind == .memory, "status bar should default to memory usage")
+check(
+    StatusBarMetricKind(rawValue: "not-a-real-metric") == nil,
+    "unknown persisted status metric should not decode"
+)
+check(
+    StatusBarMetricFormatter.title(for: statusSnapshot, kind: .memory) == "60%",
+    "memory status metric should render used memory percentage"
+)
+check(
+    StatusBarMetricFormatter.title(for: statusSnapshot, kind: .cpu) == "34%",
+    "cpu status metric should render cpu percentage"
+)
+check(
+    StatusBarMetricFormatter.title(for: statusSnapshot, kind: .disk) == "70%",
+    "disk status metric should render free disk percentage"
+)
+check(
+    StatusBarMetricFormatter.title(for: statusSnapshot, kind: .network) == "1.3 MB/s",
+    "network status metric should render receive rate"
+)
+check(
+    StatusBarMetricFormatter.title(for: SystemResourceSnapshot.unavailable(), kind: .memory) == "--",
+    "unavailable status metric should stay compact"
+)
+
 let psRow = ProcessUsageSample.parsePSRow("  123  501  12.5  204800 /Applications/Foo.app/Contents/MacOS/Foo")
 check(psRow?.processIdentifier == 123, "ps parser should read pid")
 check(psRow?.userIdentifier == 501, "ps parser should read uid")

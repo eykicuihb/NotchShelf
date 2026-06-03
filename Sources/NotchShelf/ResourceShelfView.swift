@@ -13,6 +13,7 @@ struct ResourceShelfView: View {
     let closeShelf: () -> Void
     let quitApp: () -> Void
 
+    @AppStorage(StatusBarMetricPreference.storageKey) private var statusBarMetricRaw = StatusBarMetricKind.defaultKind.rawValue
     @State private var forceQuitCandidate: ProcessResourceSnapshot?
     @State private var isSensorSectionExpanded = false
 
@@ -58,6 +59,17 @@ struct ResourceShelfView: View {
 }
 
 private extension ResourceShelfView {
+    var statusBarMetricSelection: Binding<StatusBarMetricKind> {
+        Binding(
+            get: {
+                StatusBarMetricKind(rawValue: statusBarMetricRaw) ?? StatusBarMetricKind.defaultKind
+            },
+            set: { newValue in
+                statusBarMetricRaw = newValue.rawValue
+            }
+        )
+    }
+
     var header: some View {
         HStack(spacing: 10) {
             Image(systemName: "gauge.with.dots.needle.bottom.50percent")
@@ -70,6 +82,8 @@ private extension ResourceShelfView {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            statusBarMetricPicker
+
             Button {
                 systemProvider.refresh()
                 processProvider.refresh()
@@ -99,6 +113,23 @@ private extension ResourceShelfView {
             .buttonStyle(.borderless)
             .help("Quit Resource Shelf")
         }
+    }
+
+    var statusBarMetricPicker: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "menubar.rectangle")
+                .foregroundStyle(.secondary)
+            Picker("Menu Bar Metric", selection: statusBarMetricSelection) {
+                ForEach(StatusBarMetricKind.allCases) { kind in
+                    Label(kind.displayName, systemImage: kind.symbolName)
+                        .tag(kind)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+        }
+        .frame(width: 126)
+        .help("Menu bar metric")
     }
 
     var vitalsGrid: some View {

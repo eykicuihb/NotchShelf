@@ -2,21 +2,22 @@
 
 ## Context
 
-Notch Shelf is a macOS accessory app for crowded menu bars and MacBook notch displays. P0 already provides a menu bar item, a top-center hover launcher, a popover shelf, a visible status bar snapshot, running app tiles, and local-only behavior.
+Notch Shelf is a macOS accessory app that opens a resource shelf from the notch/top-center area. P0 provides a transparent hover zone, a popover shelf, live CPU/memory/disk/network/battery metrics, high-usage ordinary app rows, safe Quit, confirmed Force Quit, optional-sensor placeholders, and local-only behavior.
 
 This repo is an AutoDev target application. It is not AutoDev framework code.
 
 ## P1 Scope
 
-### P1.1 Notch-safe hover launcher
+### P1.1 Notch-safe resource shelf entry
 
-Problem: on notched MacBook displays, the expanded hover launcher currently sits too close to the top-center notch and can be visually obscured.
+Problem: on notched MacBook displays, a visible hover launcher can sit too close to the top-center notch and become visually awkward or obscured.
 
 Acceptance:
-- Collapsed state remains a tiny top-center hover target so the user can reveal the launcher naturally.
-- Expanded state is positioned below the notch/menu bar obstruction instead of being hidden by it.
+- The top-center entry point is an invisible hover target, not a persistent pill or expanded button.
+- Hovering the notch/top-center target opens the shelf directly.
 - Positioning works on screens with and without a notch by using public screen geometry and conservative fallback spacing.
-- The popover still opens from the floating launcher and remains visually connected to it.
+- The popover opens below the transparent hot zone so it is not hidden by the notch/menu bar obstruction.
+- Opening the shelf starts resource providers and closing it stops or reduces polling.
 - `npm test` passes.
 
 Suggested owned paths:
@@ -25,54 +26,59 @@ Suggested owned paths:
 - `Sources/NotchShelfCoreChecks/main.swift`
 - `README.md`
 
-### P1.2 Permission and snapshot clarity
+### P1.2 Resource-state clarity
 
-Problem: the status bar snapshot may fail silently when Screen & System Audio Recording permission is missing.
+Problem: live metrics may be temporarily unavailable, first-sample network/CPU deltas can be empty, and optional sensors are intentionally not enabled in P0.
 
 Acceptance:
-- The snapshot section distinguishes waiting, captured, and unavailable states with concise operator-facing text.
-- The user gets an actionable hint when screen capture is unavailable.
-- README explains the permission expectation without claiming hidden menu bar item access.
+- CPU and network cards distinguish first-sample unavailable states from real zero values.
+- Battery unavailable state is clear on desktops or external power setups.
+- Optional GPU/temperature/fan rows say they require a future helper and do not imply broken permissions.
+- README documents public data sources and sensor limitations.
 - `npm test` passes.
 
 Suggested owned paths:
-- `Sources/NotchShelf/MenuBarSnapshotProvider.swift`
-- `Sources/NotchShelf/ShelfView.swift`
+- `Sources/NotchShelf/ResourceShelfView.swift`
+- `Sources/NotchShelf/SystemMetricsProvider.swift`
+- `Sources/NotchShelf/SensorEnhancementProvider.swift`
 - `README.md`
 
-### P1.3 Keyboard and refresh ergonomics
+### P1.3 Thresholds and cleanup ergonomics
 
-Problem: the shelf is useful only when the mouse can reach the launcher/menu bar.
+Problem: a resource shelf should help the user act quickly when a machine feels slow, without encouraging unsafe process killing.
 
 Acceptance:
-- Add a low-risk local keyboard shortcut or menu command for opening the shelf, if feasible with public AppKit APIs.
-- Refresh actions remain discoverable and do not resize the shelf layout.
+- Let users configure local warning thresholds for CPU and memory.
+- Allow an ignored-app list so expected heavy apps can be hidden from the high-usage section.
+- Keep Force Quit behind confirmation.
+- Never enable Quit or Force Quit for Notch Shelf itself, system processes, root-owned processes, or unknown non-app rows.
 - `npm test` passes.
 
 Suggested owned paths:
-- `Sources/NotchShelf/AppDelegate.swift`
-- `Sources/NotchShelf/ShelfView.swift`
+- `Sources/NotchShelfCore/ResourceActionPolicy.swift`
+- `Sources/NotchShelfCore/ProcessResource.swift`
+- `Sources/NotchShelf/ResourceShelfView.swift`
 - `README.md`
 
 ## P2 Scope
 
-### P2.1 Optional accessibility exploration
+### P2.1 Optional sensor helper
 
-Explore, but do not ship by default, an Accessibility-backed design for discovering visible menu bar extras or related owner apps.
+Explore, but do not ship by default, a helper-backed design for GPU, temperature, fan speed, thermal pressure, and richer power data.
 
 Acceptance:
-- Document what public Accessibility can and cannot reveal.
-- Do not request Accessibility permission in the app unless the implementation includes clear opt-in UI.
-- Do not claim to control hidden third-party status items unless the mechanism is proven.
+- Document required privileges, installation/uninstallation flow, failure states, and data provenance.
+- Keep the helper optional and disabled by default.
+- The main app remains useful without the helper.
 
-### P2.2 Favorites and ignored apps
+### P2.2 History and compact mode
 
-Add persistent local preferences for favorite apps and ignored apps only after P1 launcher/snapshot behavior is stable.
+Add short local history for CPU/memory/network and a compact glanceable mode.
 
 Acceptance:
 - Preferences are local-only.
 - Defaults preserve the current P0 behavior.
-- Core filtering behavior remains covered by `NotchShelfCoreChecks` or a successor check target.
+- Core threshold/filtering behavior remains covered by `NotchShelfCoreChecks` or a successor check target.
 
 ## Verification
 
@@ -88,4 +94,12 @@ This runs:
 swift build
 swift run NotchShelfCoreChecks
 ./scripts/build-app.sh
+```
+
+For manual permission verification, use:
+For manual bundle verification, use:
+
+```bash
+npm run package
+npm start
 ```

@@ -12,58 +12,9 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) -> Bool {
     exit(1)
 }
 
-let catalog = AppCatalog(ignoredBundleIdentifiers: ["dev.example.ignore"])
-
-let apps = catalog.shelfApps(from: [
-    RunningAppSnapshot(
-        processIdentifier: 100,
-        localizedName: "Finder",
-        bundleIdentifier: "com.apple.finder",
-        bundlePath: "/System/Library/CoreServices/Finder.app",
-        activationKind: .regular,
-        isActive: false
-    ),
-    RunningAppSnapshot(
-        processIdentifier: 101,
-        localizedName: "Menu Utility",
-        bundleIdentifier: "dev.example.menu",
-        bundlePath: "/Applications/Menu Utility.app",
-        activationKind: .accessory,
-        isActive: true
-    ),
-    RunningAppSnapshot(
-        processIdentifier: 102,
-        localizedName: "Daemon",
-        bundleIdentifier: "dev.example.daemon",
-        bundlePath: nil,
-        activationKind: .prohibited,
-        isActive: false
-    ),
-    RunningAppSnapshot(
-        processIdentifier: 103,
-        localizedName: "Ignored",
-        bundleIdentifier: "dev.example.ignore",
-        bundlePath: "/Applications/Ignored.app",
-        activationKind: .regular,
-        isActive: false
-    ),
-    RunningAppSnapshot(
-        processIdentifier: 104,
-        localizedName: "Duplicate Helper",
-        bundleIdentifier: "dev.example.menu",
-        bundlePath: "/Applications/Menu Utility.app",
-        activationKind: .accessory,
-        isActive: false
-    )
-])
-
-check(apps.map(\.displayName) == ["Menu Utility", "Finder"], "catalog should filter, deduplicate, and sort P0 shelf apps")
-check(apps[0].isActive, "active app should be preserved")
-check(apps[0].activationKind == .accessory, "accessory app kind should be preserved")
-
 let externalCollapsedSize = FloatingLauncherLayout.collapsedWindowSize(topObstructionHeight: 0)
-check(externalCollapsedSize.width == 92, "external collapsed launcher should stay narrow")
-check(externalCollapsedSize.height == 14, "external collapsed launcher should stay short")
+check(externalCollapsedSize.width == 92, "external hover-only launcher should stay narrow")
+check(externalCollapsedSize.height == 40, "external hover-only launcher should expose a transparent top-center hot zone")
 
 let notchedTopObstruction: CGFloat = 28
 let notchedCollapsedSize = FloatingLauncherLayout.collapsedWindowSize(
@@ -71,15 +22,99 @@ let notchedCollapsedSize = FloatingLauncherLayout.collapsedWindowSize(
 )
 check(notchedCollapsedSize.width == 176, "notched collapsed launcher should cover the notch-width hot zone")
 check(
-    notchedCollapsedSize.height == 82,
-    "notched collapsed launcher should extend below the top obstruction"
+    notchedCollapsedSize.height == 68,
+    "notched hover-only launcher should extend below the top obstruction without a visible pill"
 )
 
 let expandedSize = FloatingLauncherLayout.expandedWindowSize(topObstructionHeight: notchedTopObstruction)
-check(expandedSize.width == 176, "expanded launcher width should match the visible control width")
-check(expandedSize.height == 106, "expanded launcher should keep controls below the obstruction")
+check(expandedSize.width == 176, "expanded compatibility size should keep the notch-width hot zone")
+check(expandedSize.height == 68, "expanded compatibility size should not reserve visible controls")
 
 let clippedObstruction = FloatingLauncherLayout.topObstructionHeight(frameMaxY: 900, visibleFrameMaxY: 940)
 check(clippedObstruction == 0, "top obstruction should never be negative")
+
+check(ResourceFormat.percent(0.344) == "34%", "percent formatter should round fractional usage")
+check(ResourceFormat.percent(nil) == "Unavailable", "percent formatter should render nil as unavailable")
+check(ResourceFormat.bytes(1_073_741_824) == "1.0 GB", "byte formatter should render GiB values")
+check(ResourceFormat.bytes(nil) == "Unavailable", "byte formatter should render nil as unavailable")
+check(ResourceFormat.rate(bytesPerSecond: 1_250_000) == "1.3 MB/s", "rate formatter should render decimal MB/s")
+
+let metricSnapshot = SystemResourceSnapshot.unavailable(now: Date(timeIntervalSince1970: 1_000))
+check(metricSnapshot.cpuUsage == nil, "unavailable snapshot should not fake CPU usage")
+check(metricSnapshot.memory.usedBytes == nil, "unavailable snapshot should not fake memory usage")
+check(metricSnapshot.timestamp.timeIntervalSince1970 == 1_000, "unavailable snapshot should preserve timestamp")
+
+let psRow = ProcessUsageSample.parsePSRow("  123  501  12.5  204800 /Applications/Foo.app/Contents/MacOS/Foo")
+check(psRow?.processIdentifier == 123, "ps parser should read pid")
+check(psRow?.userIdentifier == 501, "ps parser should read uid")
+check(psRow?.cpuPercent == 12.5, "ps parser should read cpu percent")
+check(psRow?.residentMemoryBytes == 204800 * 1024, "ps parser should convert RSS KiB to bytes")
+check(psRow?.command == "/Applications/Foo.app/Contents/MacOS/Foo", "ps parser should preserve command path")
+
+let processRows = [
+    ProcessResourceSnapshot(
+        processIdentifier: 1,
+        userIdentifier: 0,
+        displayName: "launchd",
+        bundleIdentifier: nil,
+        command: "/sbin/launchd",
+        cpuPercent: 90,
+        residentMemoryBytes: 10,
+        activationKind: .prohibited,
+        isCurrentApp: false,
+        iconKey: nil
+    ),
+    ProcessResourceSnapshot(
+        processIdentifier: 200,
+        userIdentifier: 501,
+        displayName: "Preview",
+        bundleIdentifier: "com.apple.Preview",
+        command: "/Applications/Preview.app/Contents/MacOS/Preview",
+        cpuPercent: 20,
+        residentMemoryBytes: 100,
+        activationKind: .regular,
+        isCurrentApp: false,
+        iconKey: "com.apple.Preview"
+    ),
+    ProcessResourceSnapshot(
+        processIdentifier: 201,
+        userIdentifier: 501,
+        displayName: "Tiny",
+        bundleIdentifier: "dev.example.Tiny",
+        command: "/Applications/Tiny.app/Contents/MacOS/Tiny",
+        cpuPercent: 0.1,
+        residentMemoryBytes: 5,
+        activationKind: .regular,
+        isCurrentApp: false,
+        iconKey: "dev.example.Tiny"
+    )
+]
+
+check(
+    ProcessResourceSnapshot.highUsage(from: processRows, limit: 2).map(\.displayName) == ["launchd", "Preview"],
+    "high usage sorting should rank rows by resource pressure"
+)
+
+let policy = ResourceActionPolicy(currentProcessIdentifier: 999, currentUserIdentifier: 501)
+check(policy.action(for: processRows[1]).allowsQuit, "ordinary user GUI app should allow quit")
+check(!policy.action(for: processRows[0]).allowsQuit, "root system process should not allow quit")
+check(policy.action(for: processRows[0]).reason?.contains("system") == true, "system process should explain read-only state")
+check(
+    !policy.action(
+        for: ProcessResourceSnapshot(
+            processIdentifier: 999,
+            userIdentifier: 501,
+            displayName: "Notch Shelf",
+            bundleIdentifier: "dev.autodev.notchshelf",
+            command: "/Applications/NotchShelf.app/Contents/MacOS/NotchShelf",
+            cpuPercent: 10,
+            residentMemoryBytes: 100,
+            activationKind: .accessory,
+            isCurrentApp: true,
+            iconKey: "dev.autodev.notchshelf"
+        )
+    ).allowsQuit,
+    "current app should not allow self-quit through resource row"
+)
 
 print("NotchShelfCoreChecks passed")

@@ -10,25 +10,24 @@ This wave must not implement or refactor these later requirements:
 
 - Permission and screen-capture messaging.
 - Keyboard shortcuts or menu commands.
-- Accessibility-backed menu bar discovery.
 - Favorites, ignored apps, or persistent preferences.
 - Any AutoDev framework change.
 
-### 1. Notch-safe hover launcher
+### 1. Notch-safe hover zone
 
-The current expanded launcher can sit under the physical notch area on notched MacBook displays. When the user hovers at the top-center, the launcher appears but is partially or fully obstructed.
+The hover entry point can sit under the physical notch area on notched MacBook displays. When the user hovers at the top-center, the shelf should open from a notch-safe transparent hot zone instead of rendering a visible control that can be obstructed.
 
-Implement only the first P1 slice for Notch Shelf: keep the collapsed hover target at the top-center of the active screen, but move the expanded floating launcher down far enough that it is not hidden by a MacBook notch or menu bar obstruction.
+Implement only the first P1 slice for Notch Shelf: keep a transparent hover target at the top-center of the active screen and size it so the shelf opens below a MacBook notch or menu bar obstruction.
 
 **Owned paths**: `Sources/NotchShelf/AppDelegate.swift`, `Sources/NotchShelf/FloatingLauncherView.swift`, `Sources/NotchShelfCoreChecks/main.swift`, `README.md`
 
 Required behavior:
 
-- Collapsed state remains a tiny top-center hover target.
-- Expanded state keeps a transparent hover hit area anchored over the original top-center hover target so the launcher does not instantly collapse or flicker when the pointer stays near the top edge.
-- Only the visible expanded controls move below the menu bar/notch obstruction, using public AppKit screen geometry.
+- The entry point remains a transparent top-center hover target.
+- The app does not render a persistent top-screen pill or expanded hover controls.
+- The popover opens below the menu bar/notch obstruction, using public AppKit screen geometry.
 - Screens without a notch still get a natural top-center launcher position with conservative spacing.
-- The popover still opens from the floating launcher and remains visually connected to it.
+- The popover still opens from the floating hot zone.
 - The app stays local-only and does not introduce private status item APIs.
 
 ## Acceptance

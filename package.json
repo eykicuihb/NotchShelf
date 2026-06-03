@@ -2,11 +2,13 @@
   "name": "notch-shelf-macos",
   "version": "0.1.0",
   "private": true,
-  "description": "AutoDev validation wrapper for the Notch Shelf Swift package.",
+  "description": "macOS notch shelf for live system resources and lightweight app controls.",
   "scripts": {
     "build": "swift build",
     "check": "swift build && swift run NotchShelfCoreChecks",
+    "dev": "./scripts/run-app.sh",
     "package": "./scripts/build-app.sh",
+    "start": "./scripts/open-app.sh",
     "test": "npm run check && npm run package"
   }
 }

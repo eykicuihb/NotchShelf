@@ -1,48 +1,58 @@
 # Notch Shelf
 
-Notch Shelf is a small macOS menu bar utility for people who lose status bar icons when the menu bar gets crowded or split by a MacBook notch.
+Notch Shelf is a small macOS resource shelf that appears from the notch/top-center area and shows live system health at a glance.
 
-The P0 app does not try to scrape or clone hidden third-party `NSStatusItem` instances. macOS does not provide a stable public API for that. Instead, Notch Shelf gives crowded menu bar apps a second, trustworthy access surface:
+The product originally explored hidden menu bar status item recovery. That path is now explicitly out of the primary P0 experience: macOS does not provide a stable public API to enumerate or clone hidden third-party `NSStatusItem` icons, app names, or dynamic state. The current P0 is a resource shelf:
 
-- a single compact menu bar button
-- a notch-position hover launcher that stays collapsed until the pointer moves over it
-- a notch-safe expanded position: the hover target stays at top-center, but visible controls shift below the notch/menu bar obstruction
+- an invisible notch-position hover zone that opens the shelf when the pointer moves over it
 - a notch-adjacent popover shelf
-- a live snapshot of the visible right-side status bar area
-- running app icons, names, and quick activation
-- a global keyboard shortcut to toggle the shelf without reaching for the pointer
+- live CPU, memory, disk, network, and battery metrics
+- high-usage ordinary apps with safe Quit and confirmed Force Quit controls
+- a reserved optional-sensor section for future GPU, temperature, and fan data
+- a global keyboard shortcut to toggle the shelf
 - local-only behavior with no network dependency
 
 ## Run
 
-For normal local use, build and open the app bundle:
+For normal local use, build once and run the signed app bundle:
 
 ```bash
-./scripts/build-app.sh
-open dist/NotchShelf.app
+npm run package
+npm start
 ```
 
-The app runs as a macOS accessory app. It shows a menu bar item plus a tiny collapsed hover target at the top center of the screen. Move the pointer over the notch/top-center area to reveal the launcher and open the shelf popover directly, showing the status bar snapshot and running app icons. The expanded launcher includes a `Notch Shelf` button for explicit open actions.
+`npm start` closes any stale `NotchShelf` process and opens the existing `dist/NotchShelf.app` without rebuilding it.
 
-On MacBook displays with a notch, the collapsed launcher uses a wider transparent hot zone that reaches below the notch/menu bar obstruction, so hovering near the built-in notch can trigger the shelf even when the tiny visible pill would otherwise sit in the blocked top-center area. The expanded launcher automatically positions below the obstruction while keeping a transparent hover zone anchored at the original top-center position for smooth hover transitions. On non-notched displays, the launcher keeps a small conservative top-center target.
+For development after code changes, use `npm run dev` to rebuild, sign, and open the app bundle. The bundle uses the stable `dev.autodev.notchshelf` identity.
 
-**Keyboard shortcut**: Press `Control-Option-Command-N` to toggle the shelf from anywhere. The shortcut refreshes the running app list and status bar snapshot before opening, matching the mouse-open behavior. If another app has registered the same shortcut, Notch Shelf's registration may fail silently; the shelf still works through the menu bar item and hover launcher.
+The build script signs with `CODESIGN_IDENTITY` when that environment variable is set. Without a local Apple Development certificate it falls back to ad-hoc signing; that is enough for local launch.
 
-Click `Notch Shelf`, then look at the top of the popover for `Status bar snapshot`. That strip mirrors the currently visible right side of the menu bar.
+The app runs as a macOS accessory app with an invisible hover target at the top center of the screen. Move the pointer over the notch/top-center area to open the shelf popover directly. There is no persistent pill or expanded hover button on top of the screen.
 
-The shelf header includes a refresh button that refreshes both the running app list and the status bar snapshot. The snapshot strip has its own refresh button for refreshing just the snapshot.
+On MacBook displays with a notch, the transparent hot zone is wider and reaches below the notch/menu bar obstruction, so hovering near the built-in notch can trigger the shelf. On non-notched displays, the app keeps a small conservative top-center hot zone.
 
-**Screen & System Audio Recording Permission**: The snapshot requires macOS Screen & System Audio Recording permission. If the snapshot shows "Screen capture unavailable", open System Settings → Privacy & Security → Screen & System Audio Recording and enable Notch Shelf. After granting permission, click the refresh button in the snapshot strip.
+**Keyboard shortcut**: Press `Control-Option-Command-N` to toggle the shelf from anywhere. If another app has registered the same shortcut, Notch Shelf's registration may fail silently; the shelf still works through the hover zone.
 
-The snapshot mirrors only visible menu bar pixels. It does not reveal hidden or clipped status items. macOS does not provide a public API to access status items that have been moved behind the notch or clipped by menu bar crowding.
+## Resource Data
 
-For development, you can still run it directly from SwiftPM:
+P0 uses public, local macOS data sources:
+
+- CPU: aggregate host CPU ticks sampled once per second.
+- Memory: host VM statistics and physical memory.
+- Disk: root volume total and available capacity.
+- Network: interface byte deltas excluding loopback interfaces.
+- Battery: IOKit power source data when available.
+- High-usage apps: `/bin/ps` samples grouped by `.app` bundle path and joined to `NSWorkspace.shared.runningApplications`.
+
+The shelf shows ordinary GUI/accessory apps only. System processes, root-owned processes, non-app daemons, and Notch Shelf itself are kept read-only or hidden from the primary app list. Force Quit is always behind a confirmation dialog.
+
+GPU, temperature, fan speed, and richer sensor data are reserved behind a future optional helper. P0 does not request admin rights and does not use private sensor APIs.
+
+For compile-only development, you can still run the executable directly from SwiftPM:
 
 ```bash
 swift run NotchShelf
 ```
-
-Keep the terminal process alive when using `swift run`; closing it quits the app.
 
 ## Verify
 
@@ -57,6 +67,6 @@ swift run NotchShelfCoreChecks
 
 This repository is an independent target application. It can be developed through AutoDev as a generic target repo, but it is not AutoDev framework code.
 
-P0 intentionally avoids Accessibility permissions. Later phases may add optional Accessibility-powered detection, but only behind explicit user consent.
+P0 intentionally avoids Accessibility permissions, Screen & System Audio Recording permission, admin helpers, and private APIs.
 
-P0 does not expose hidden status items that macOS has already clipped or moved behind the notch. The live snapshot only mirrors visible menu bar pixels. Showing and controlling hidden third-party status items requires a later design using Accessibility, app-specific adapters, or private APIs with explicit tradeoffs.
+P0 does not expose hidden status items that macOS has already clipped or moved behind the notch. Showing and controlling hidden third-party status items requires a different design using Accessibility, app-specific adapters, or private APIs with explicit tradeoffs.

@@ -15,23 +15,23 @@ This wave must not implement or refactor these later requirements:
 
 ### 1. Hover opens shelf content
 
-The current notch-position hover launcher only expands into a `Notch Shelf` button. The user must click that button before seeing the shelf content, including the status bar snapshot and running app icons. That makes the hover affordance feel broken because moving the pointer over the notch does not reveal the icon shelf itself.
+The notch-position entry point should not leave a visible capsule or require a second click. Hovering the notch/top-center zone should reveal the live resource shelf directly.
 
-Implement only the P1.4 slice for Notch Shelf: hovering the notch/top-center launcher opens the shelf popover directly so the user can see the status bar snapshot and running app icons without an extra click.
+Implement only the P1.4 slice for Notch Shelf: hovering the notch/top-center zone opens the shelf popover directly without a visible launcher pill or extra click.
 
 **Owned paths**: `Sources/NotchShelf/AppDelegate.swift`, `Sources/NotchShelf/FloatingLauncherView.swift`, `README.md`
 
 Required behavior:
 
-- When the pointer enters the collapsed or expanded notch launcher hover zone, open the shelf popover directly.
-- Opening from hover refreshes the running app list and status bar snapshot, matching the status item and keyboard-open behavior.
-- The existing `Notch Shelf` button in the expanded launcher may remain as an explicit open action, but hover itself must be enough to reveal shelf content.
-- Do not close the popover immediately when the pointer leaves the hover launcher; the popover should remain usable and keep the existing transient popover dismissal behavior.
+- When the pointer enters the transparent notch/top-center hover zone, open the shelf popover directly.
+- Opening from hover starts or refreshes system and process resource providers, matching the keyboard-open behavior.
+- Do not render a persistent top-screen pill or expanded hover button.
+- Do not close the popover immediately when the pointer leaves the hover zone; the popover should remain usable and keep the existing transient popover dismissal behavior.
 - Avoid repeated or jittery popover open calls while the pointer remains inside the hover zone.
-- Preserve the notch-safe hover positioning and transparent hover zone.
-- Preserve status item left-click direct toggle and the `Control-Option-Command-N` keyboard toggle.
+- Preserve the notch-safe transparent hover zone.
+- Preserve the `Control-Option-Command-N` keyboard toggle.
 - Do not assign `statusItem.menu`.
-- README documents that hovering over the notch/top-center target opens the shelf directly.
+- README documents that hovering over the notch/top-center target opens the resource shelf directly.
 - The implementation stays local-only and does not introduce Accessibility prompts, event taps, private status item APIs, or third-party dependencies.
 
 ## Acceptance

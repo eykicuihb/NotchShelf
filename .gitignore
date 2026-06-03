@@ -3,6 +3,7 @@
 dist/
 .autodev-workspaces/
 .autodev-artifacts/
+.superpowers/
 DerivedData/
 *.xcuserstate
 *.xcworkspace/xcuserdata/

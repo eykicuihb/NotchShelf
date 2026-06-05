@@ -17,6 +17,7 @@ final class ProcessResourceProvider: ObservableObject {
     @Published private(set) var lastError: String?
 
     private var timer: Timer?
+    private var ignoredAppKeys: Set<String> = []
     private let policy = ResourceActionPolicy(
         currentProcessIdentifier: ProcessInfo.processInfo.processIdentifier,
         currentUserIdentifier: UInt32(getuid())
@@ -51,7 +52,9 @@ final class ProcessResourceProvider: ObservableObject {
                 )
             }
 
-            processes = ProcessResourceSnapshot.rankedUsage(from: snapshots, limit: 8).map { snapshot in
+            let visibleSnapshots = ProcessResourceFilter(ignoredAppKeys: ignoredAppKeys)
+                .visible(from: snapshots, limit: 8)
+            processes = visibleSnapshots.map { snapshot in
                 let icon = NSRunningApplication(processIdentifier: snapshot.processIdentifier)?.icon
                     ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
                     ?? NSImage()
@@ -65,6 +68,13 @@ final class ProcessResourceProvider: ObservableObject {
         } catch {
             lastError = error.localizedDescription
         }
+    }
+
+    func setIgnoredAppKeys(_ keys: Set<String>) {
+        let normalizedKeys = ProcessResourceFilter(ignoredAppKeys: keys).ignoredAppKeys
+        guard ignoredAppKeys != normalizedKeys else { return }
+        ignoredAppKeys = normalizedKeys
+        refresh()
     }
 }
 

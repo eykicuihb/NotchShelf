@@ -10,13 +10,18 @@ It gives you a quick view of system health and a few careful app controls withou
 - Click the menu bar metric to open the shelf.
 - Toggle from anywhere with `Control-Option-Command-N`.
 - Show live CPU, memory, disk, network, and battery cards.
+- Show local Codex quota remaining when the Codex app-server is available.
+- Highlight CPU and memory cards when they cross local warning thresholds.
+- Show a short CPU and memory trend from recent local samples.
 - Choose what the menu bar metric displays: Memory, CPU, Disk, Network, or Battery.
 - Show top ordinary user apps with CPU and memory usage.
+- Ignore expected-heavy apps from the top resource app list.
+- Use compact shelf mode for a shorter app list and fewer secondary rows.
 - Limit and restore eligible apps with macOS background scheduling policy.
 - Pause and resume eligible same-user apps.
 - Quit apps safely, with Force Quit behind a confirmation dialog.
 - Close the shelf with the `x` button or by clicking outside the shelf.
-- Stay local-only. No telemetry and no network calls.
+- Stay local-only for resource data, with no telemetry. The optional Codex quota card delegates to the local Codex app-server.
 
 ## Name
 
@@ -38,6 +43,7 @@ NotchShelf runs as a macOS accessory app:
 - Swift Package Manager
 - Xcode Command Line Tools or Xcode
 - Node.js and npm, used only for convenience scripts
+- Codex Desktop or Codex CLI, optional and only used for the Codex quota card
 
 ## Install And Run
 
@@ -86,16 +92,21 @@ You can also:
 
 To choose the menu bar metric, open the shelf and use the menu bar metric picker in the header. The selected value is saved in `UserDefaults`. If no setting exists, NotchShelf defaults to memory usage.
 
+Open Cleanup Settings to tune CPU and memory warning thresholds, toggle compact shelf mode, or clear the ignored-app list. Click the eye-slash button on a top app row to hide expected-heavy apps from the cleanup list.
+
 ## Resource Data
 
 NotchShelf uses public, local macOS data sources:
 
 - CPU: aggregate host CPU ticks sampled once per second.
-- Memory: host VM statistics and physical memory.
+- Memory: host VM statistics using an Activity Monitor-style used-memory value, based on anonymous/app memory plus wired memory and excluding file-backed cache.
 - Disk: root volume total and available capacity.
 - Network: aggregate interface byte deltas excluding loopback interfaces.
 - Battery: IOKit power source data when available.
+- Codex usage: `account/rateLimits/read` from the local Codex app-server protocol by running `codex app-server --listen stdio://`; NotchShelf does not read Codex auth files or display raw protocol output.
 - Top apps: `/bin/ps` samples grouped by `.app` bundle path and joined to `NSWorkspace.shared.runningApplications`.
+- Warning thresholds, ignored apps, compact mode, and menu bar metric choice are local `UserDefaults` preferences.
+- Short CPU, memory, and network trends are kept in memory only.
 - Limit/Restore: macOS `taskpolicy` background scheduling policy for eligible same-user apps.
 - Pause/Resume: `SIGSTOP` and `SIGCONT` for eligible same-user apps.
 
@@ -157,13 +168,14 @@ scripts/                        Build and launch helpers
 docs/                           Product notes and implementation requirements
 ```
 
+Optional sensor helper design lives in `docs/P2-Optional-Sensor-Helper-Design.md`. The helper is not enabled by default, and the app remains useful without it.
+
 ## Roadmap
 
-- Optional helper for GPU, temperature, fan, and richer power/thermal data.
+- Optional helper implementation for GPU, temperature, fan, and richer power/thermal data.
 - Launch-at-login support.
-- User-managed app ignore list.
 - Per-app resource history.
-- Compact mode and alert thresholds.
+- Desktop notifications for sustained local warning thresholds.
 - CI once the repository has a stable hosted workflow.
 
 ## Contributing

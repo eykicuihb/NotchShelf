@@ -7,6 +7,7 @@ import NotchShelfCore
 @MainActor
 final class SystemMetricsProvider: ObservableObject {
     @Published private(set) var snapshot: SystemResourceSnapshot = .unavailable()
+    @Published private(set) var history = ResourceHistory()
 
     private var timer: Timer?
     private var previousCPU: CPUCounters?
@@ -30,7 +31,7 @@ final class SystemMetricsProvider: ObservableObject {
 
     func refresh() {
         let now = Date()
-        snapshot = SystemResourceSnapshot(
+        let nextSnapshot = SystemResourceSnapshot(
             timestamp: now,
             cpuUsage: collectCPUUsage(),
             loadAverage: collectLoadAverage(),
@@ -39,6 +40,8 @@ final class SystemMetricsProvider: ObservableObject {
             network: collectNetwork(now: now),
             battery: collectBattery()
         )
+        snapshot = nextSnapshot
+        history.record(nextSnapshot)
     }
 }
 
@@ -111,9 +114,11 @@ private extension SystemMetricsProvider {
 
         let pageSize = Int64(getpagesize())
         let totalBytes = Int64(ProcessInfo.processInfo.physicalMemory)
-        let freeBytes = Int64(stats.free_count) * pageSize
-        let speculativeBytes = Int64(stats.speculative_count) * pageSize
-        let usedBytes = max(0, totalBytes - freeBytes - speculativeBytes)
+        let usedBytes = MemoryUsageCalculator.activityMonitorUsedBytes(
+            pageSize: pageSize,
+            internalPageCount: UInt64(stats.internal_page_count),
+            wiredPageCount: UInt64(stats.wire_count)
+        ) ?? 0
         let usage = totalBytes > 0 ? Double(usedBytes) / Double(totalBytes) : 0
         let pressure: MemorySnapshot.Pressure
 

@@ -9,24 +9,34 @@ struct ResourceShelfView: View {
     @ObservedObject var systemProvider: SystemMetricsProvider
     @ObservedObject var processProvider: ProcessResourceProvider
     @ObservedObject var sensorProvider: SensorEnhancementProvider
+    @ObservedObject var codexUsageProvider: CodexUsageProvider
     @ObservedObject var actionController: ResourceActionController
     let closeShelf: () -> Void
     let quitApp: () -> Void
 
     @AppStorage(StatusBarMetricPreference.storageKey) private var statusBarMetricRaw = StatusBarMetricKind.defaultKind.rawValue
+    @AppStorage(ResourceThresholdPreference.cpuStorageKey) private var cpuWarningUsage = ResourceThresholds.defaultCPUWarningUsage
+    @AppStorage(ResourceThresholdPreference.memoryStorageKey) private var memoryWarningUsage = ResourceThresholds.defaultMemoryWarningUsage
+    @AppStorage(IgnoredAppPreference.storageKey) private var ignoredAppRaw = "[]"
+    @AppStorage("notchShelf.compactMode") private var isCompactMode = false
     @State private var forceQuitCandidate: ProcessResourceSnapshot?
+    @State private var isCleanupSettingsExpanded = false
     @State private var isSensorSectionExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
             vitalsGrid
+            codexUsageSection
+            cleanupSettingsSection
             resourceAppSection
-            sensorSection
+            if !isCompactMode {
+                sensorSection
+            }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(width: 480, height: 580)
+        .frame(width: ResourceShelfLayout.panelWidth, height: ResourceShelfLayout.panelHeight)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(
@@ -55,6 +65,12 @@ struct ResourceShelfView: View {
                 forceQuitCandidate = nil
             }
         }
+        .onAppear {
+            syncIgnoredApps()
+        }
+        .onChange(of: ignoredAppRaw) { newValue in
+            syncIgnoredApps(newValue)
+        }
     }
 }
 
@@ -68,6 +84,21 @@ private extension ResourceShelfView {
                 statusBarMetricRaw = newValue.rawValue
             }
         )
+    }
+
+    var thresholds: ResourceThresholds {
+        ResourceThresholds(cpuWarningUsage: cpuWarningUsage, memoryWarningUsage: memoryWarningUsage)
+    }
+
+    var ignoredAppKeys: Set<String> {
+        IgnoredAppPreference.decode(ignoredAppRaw)
+    }
+
+    var displayedProcesses: [DisplayProcessResource] {
+        if isCompactMode {
+            return Array(processProvider.processes.prefix(4))
+        }
+        return processProvider.processes
     }
 
     var header: some View {
@@ -88,6 +119,7 @@ private extension ResourceShelfView {
                 systemProvider.refresh()
                 processProvider.refresh()
                 sensorProvider.start()
+                codexUsageProvider.refresh()
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .frame(width: ResourceShelfMetrics.toolbarIconButtonSize, height: ResourceShelfMetrics.toolbarIconButtonSize)
@@ -140,43 +172,101 @@ private extension ResourceShelfView {
                 symbolName: "cpu",
                 value: ResourceFormat.percent(snapshot.cpuUsage),
                 subtitle: snapshot.loadAverage.map { String(format: "load %.2f", $0) } ?? "load unavailable",
-                progress: snapshot.cpuUsage
+                progress: snapshot.cpuUsage,
+                progressTone: .resourceUsage(progress: snapshot.cpuUsage),
+                isWarning: thresholds.isCPUWarning(snapshot)
             )
             VitalCard(
                 title: "Memory",
                 symbolName: "memorychip",
                 value: memoryValue(snapshot.memory),
                 subtitle: snapshot.memory.pressure.rawValue,
-                progress: ratio(used: snapshot.memory.usedBytes, total: snapshot.memory.totalBytes)
+                progress: ratio(used: snapshot.memory.usedBytes, total: snapshot.memory.totalBytes),
+                progressTone: .resourceUsage(progress: ratio(used: snapshot.memory.usedBytes, total: snapshot.memory.totalBytes)),
+                isWarning: thresholds.isMemoryWarning(snapshot)
             )
             VitalCard(
                 title: "Disk",
                 symbolName: "internaldrive",
                 value: diskValue(snapshot.disk),
                 subtitle: "main volume",
-                progress: ratio(used: snapshot.disk.usedBytes, total: snapshot.disk.totalBytes)
+                progress: ratio(used: snapshot.disk.usedBytes, total: snapshot.disk.totalBytes),
+                progressTone: .resourceUsage(progress: ratio(used: snapshot.disk.usedBytes, total: snapshot.disk.totalBytes)),
+                isWarning: false
             )
             VitalCard(
                 title: "Network",
                 symbolName: "arrow.up.arrow.down",
                 value: networkValue(snapshot.network),
                 subtitle: "down / up",
-                progress: nil
+                progress: nil,
+                progressTone: .unavailable,
+                isWarning: false
             )
             VitalCard(
                 title: "Battery",
                 symbolName: batterySymbol(snapshot.battery),
                 value: ResourceFormat.percent(snapshot.battery.level),
                 subtitle: batterySubtitle(snapshot.battery),
-                progress: snapshot.battery.level
+                progress: snapshot.battery.level,
+                progressTone: .battery(level: snapshot.battery.level, isCharging: snapshot.battery.isCharging == true),
+                isWarning: false
             )
             VitalCard(
-                title: "Actions",
-                symbolName: "bolt.horizontal.circle",
-                value: "\(processProvider.processes.count) apps",
-                subtitle: "limit controls ready",
-                progress: nil
+                title: "Trend",
+                symbolName: systemProvider.history.cpuTrend.symbolName,
+                value: systemProvider.history.cpuTrend.displayName,
+                subtitle: systemProvider.history.secondaryTrendSummary,
+                progress: nil,
+                progressTone: .unavailable,
+                isWarning: false
             )
+        }
+    }
+
+    var cleanupSettingsSection: some View {
+        DisclosureGroup("Cleanup Settings", isExpanded: $isCleanupSettingsExpanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Compact shelf", isOn: $isCompactMode)
+                    .toggleStyle(.checkbox)
+                    .help("Show a shorter app list and hide optional sensors")
+
+                ThresholdSlider(
+                    title: "CPU warning",
+                    symbolName: "cpu",
+                    value: Binding(
+                        get: { cpuWarningUsage },
+                        set: { cpuWarningUsage = ResourceThresholds.clampedUsage($0) }
+                    )
+                )
+
+                ThresholdSlider(
+                    title: "Memory warning",
+                    symbolName: "memorychip",
+                    value: Binding(
+                        get: { memoryWarningUsage },
+                        set: { memoryWarningUsage = ResourceThresholds.clampedUsage($0) }
+                    )
+                )
+
+                if !ignoredAppKeys.isEmpty {
+                    HStack(spacing: 8) {
+                        Label("\(ignoredAppKeys.count) ignored", systemImage: "eye.slash")
+                        Spacer()
+                        Button {
+                            ignoredAppRaw = IgnoredAppPreference.encode([])
+                        } label: {
+                            Image(systemName: "trash")
+                                .frame(width: ResourceShelfMetrics.toolbarIconButtonSize, height: ResourceShelfMetrics.toolbarIconButtonSize)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Clear ignored apps")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 8)
         }
     }
 
@@ -200,16 +290,19 @@ private extension ResourceShelfView {
 
             if let lastError = processProvider.lastError {
                 ResourceMessage(symbolName: "exclamationmark.triangle", message: lastError)
-            } else if processProvider.processes.isEmpty {
+            } else if displayedProcesses.isEmpty {
                 ResourceMessage(symbolName: "checkmark.circle", message: "No manageable user apps were found.")
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
-                        ForEach(processProvider.processes) { process in
+                        ForEach(displayedProcesses) { process in
                             HighUsageProcessRow(
                                 process: process,
                                 isLimited: actionController.isLimited(process.snapshot),
                                 isPaused: actionController.isPaused(process.snapshot),
+                                ignore: {
+                                    ignoredAppRaw = IgnoredAppPreference.inserting(process.snapshot, into: ignoredAppRaw)
+                                },
                                 limit: {
                                     actionController.limit(process.snapshot, decision: process.action)
                                     processProvider.refresh()
@@ -238,7 +331,10 @@ private extension ResourceShelfView {
                     }
                     .padding(.vertical, 1)
                 }
-                .frame(maxHeight: 186)
+                .frame(
+                    minHeight: ResourceShelfLayout.topAppListMinimumHeight,
+                    maxHeight: ResourceShelfLayout.topAppListMaximumHeight
+                )
             }
 
             if let message = actionController.lastMessage {
@@ -283,6 +379,48 @@ private extension ResourceShelfView {
         .help("P0 uses public macOS resource data. Enhanced sensors are reserved for a future optional helper.")
     }
 
+    var codexUsageSection: some View {
+        let snapshot = codexUsageProvider.snapshot
+        let progress = snapshot.primaryRemainingRatio ?? (snapshot.credits?.unlimited == true ? 1 : nil)
+        let tone = VitalProgressTone.remainingQuota(remainingRatio: progress)
+
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                Label("Codex Remaining", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                Spacer(minLength: 8)
+                Text(CodexUsageFormatter.primaryValue(snapshot))
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+                Button {
+                    codexUsageProvider.refresh()
+                } label: {
+                    Image(systemName: codexUsageProvider.isRefreshing ? "hourglass" : "arrow.clockwise")
+                        .frame(width: ResourceShelfMetrics.toolbarIconButtonSize, height: ResourceShelfMetrics.toolbarIconButtonSize)
+                }
+                .buttonStyle(.borderless)
+                .help("Refresh Codex usage")
+            }
+
+            UsageBar(progress: progress, tone: tone)
+
+            Text(CodexUsageFormatter.detail(snapshot))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.74)
+        }
+        .padding(10)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+    }
+
     func memoryValue(_ memory: MemorySnapshot) -> String {
         guard let used = memory.usedBytes, let total = memory.totalBytes, total > 0 else {
             return "Unavailable"
@@ -317,6 +455,10 @@ private extension ResourceShelfView {
         }
         return battery.powerSource ?? "power unknown"
     }
+
+    func syncIgnoredApps(_ rawValue: String? = nil) {
+        processProvider.setIgnoredAppKeys(IgnoredAppPreference.decode(rawValue ?? ignoredAppRaw))
+    }
 }
 
 private struct VitalCard: View {
@@ -325,6 +467,8 @@ private struct VitalCard: View {
     let value: String
     let subtitle: String
     let progress: Double?
+    let progressTone: VitalProgressTone
+    let isWarning: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -344,7 +488,7 @@ private struct VitalCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            UsageBar(progress: progress)
+            UsageBar(progress: progress, tone: progressTone)
         }
         .padding(10)
         .frame(minHeight: 98, alignment: .topLeading)
@@ -352,13 +496,34 @@ private struct VitalCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                .stroke(isWarning ? Color.orange : Color(nsColor: .separatorColor), lineWidth: isWarning ? 1.5 : 1)
         )
+    }
+}
+
+private struct ThresholdSlider: View {
+    let title: String
+    let symbolName: String
+    @Binding var value: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Label(title, systemImage: symbolName)
+                Spacer()
+                Text("\(Int((value * 100).rounded()))%")
+                    .monospacedDigit()
+            }
+            .font(.caption)
+            Slider(value: $value, in: 0.2...0.99, step: 0.01)
+                .help(title)
+        }
     }
 }
 
 private struct UsageBar: View {
     let progress: Double?
+    let tone: VitalProgressTone
 
     var body: some View {
         GeometryReader { proxy in
@@ -367,7 +532,7 @@ private struct UsageBar: View {
                     .fill(Color(nsColor: .separatorColor).opacity(0.45))
                 if let progress {
                     Capsule()
-                        .fill(barColor(for: progress))
+                        .fill(barColor(for: tone))
                         .frame(width: proxy.size.width * min(1, max(0, progress)))
                 }
             }
@@ -375,14 +540,17 @@ private struct UsageBar: View {
         .frame(height: 5)
     }
 
-    func barColor(for progress: Double) -> Color {
-        if progress >= 0.9 {
+    func barColor(for tone: VitalProgressTone) -> Color {
+        switch tone {
+        case .critical:
             return .red
-        }
-        if progress >= 0.75 {
+        case .warning:
             return .orange
+        case .positive:
+            return .green
+        case .normal, .unavailable:
+            return .accentColor
         }
-        return .accentColor
     }
 }
 
@@ -390,6 +558,7 @@ private struct HighUsageProcessRow: View {
     let process: DisplayProcessResource
     let isLimited: Bool
     let isPaused: Bool
+    let ignore: () -> Void
     let limit: () -> Void
     let restore: () -> Void
     let pause: () -> Void
@@ -440,6 +609,13 @@ private struct HighUsageProcessRow: View {
             }
 
             Spacer(minLength: 8)
+
+            Button(action: ignore) {
+                Image(systemName: "eye.slash")
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.borderless)
+            .help("Ignore \(process.snapshot.displayName)")
 
             Button(action: isLimited ? restore : limit) {
                 Image(systemName: isLimited ? "arrow.uturn.up.circle" : "arrow.down.circle")

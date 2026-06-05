@@ -73,6 +73,10 @@ Acceptance:
 - Keep the helper optional and disabled by default.
 - The main app remains useful without the helper.
 
+Status:
+- Design documented in `docs/P2-Optional-Sensor-Helper-Design.md`.
+- Runtime helper implementation remains intentionally out of scope for the default build.
+
 ### P2.2 History and compact mode
 
 Add short local history for CPU/memory/network and a compact glanceable mode.
@@ -81,6 +85,11 @@ Acceptance:
 - Preferences are local-only.
 - Defaults preserve the current P0 behavior.
 - Core threshold/filtering behavior remains covered by `NotchShelfCoreChecks` or a successor check target.
+
+Status:
+- Short CPU, memory, and network history is kept in memory.
+- Compact mode is local-only and disabled by default.
+- Core history, threshold, filtering, and hover behavior are covered by `NotchShelfCoreChecks`.
 
 ## Verification
 

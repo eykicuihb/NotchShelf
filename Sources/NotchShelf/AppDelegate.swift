@@ -76,10 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let systemMetricsProvider = SystemMetricsProvider()
     private let processResourceProvider = ProcessResourceProvider()
     private let sensorEnhancementProvider = SensorEnhancementProvider()
+    private let codexUsageProvider = CodexUsageProvider()
     private let resourceActionController = ResourceActionController()
     private var cancellables: Set<AnyCancellable> = []
     private var dismissalShieldWindows: [NSPanel] = []
     private var statusBarMetricKind = StatusBarMetricPreference.selectedKind()
+    private var launcherHoverGate = FloatingLauncherHoverGate(initiallyInside: false)
+    private var launcherHoverTimer: Timer?
 
     private var hotkeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
@@ -91,13 +94,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         configureGlobalHotkey()
         bindStatusItem()
         systemMetricsProvider.start()
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            self?.showShelfFromStartupAnchor()
-        }
+        startFloatingLauncherHoverPolling()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        stopFloatingLauncherHoverPolling()
         unregisterGlobalHotkey()
         hideDismissalShieldWindows()
         stopResourceProviders()
@@ -177,6 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 systemProvider: systemMetricsProvider,
                 processProvider: processResourceProvider,
                 sensorProvider: sensorEnhancementProvider,
+                codexUsageProvider: codexUsageProvider,
                 actionController: resourceActionController,
                 closeShelf: { [weak self] in
                     self?.closeShelfWindow()
@@ -188,7 +190,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             )
         )
-        contentView.frame = NSRect(x: 0, y: 0, width: 480, height: 580)
+        contentView.frame = NSRect(
+            x: 0,
+            y: 0,
+            width: ResourceShelfLayout.panelWidth,
+            height: ResourceShelfLayout.panelHeight
+        )
 
         let panel = ResourceShelfPanel(
             contentRect: contentView.frame,
@@ -292,11 +299,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func positionFloatingLauncher(_ panel: NSPanel) {
         guard let screen = NSScreen.main else { return }
-        let screenFrame = screen.frame
-        let panelSize = panel.frame.size
-        let x = screenFrame.midX - panelSize.width / 2
-        let y = screenFrame.maxY - panelSize.height - FloatingLauncherLayout.topInset
-        panel.setFrameOrigin(NSPoint(x: x, y: y))
+        panel.setFrame(
+            FloatingLauncherLayout.hotZoneFrame(
+                in: screen.frame,
+                topObstructionHeight: topObstructionHeight(for: screen)
+            ),
+            display: true
+        )
     }
 
     private func topObstructionHeight(for screen: NSScreen) -> CGFloat {
@@ -306,12 +315,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    private func showShelfFromFloatingLauncher() {
-        showShelfWindow()
+    private func startFloatingLauncherHoverPolling() {
+        stopFloatingLauncherHoverPolling()
+        launcherHoverGate = FloatingLauncherHoverGate(initiallyInside: isPointerInsideFloatingLauncherHotZone())
+
+        let timer = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.pollFloatingLauncherHover()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        launcherHoverTimer = timer
     }
 
-    private func showShelfFromStartupAnchor() {
-        showShelfWindow()
+    private func stopFloatingLauncherHoverPolling() {
+        launcherHoverTimer?.invalidate()
+        launcherHoverTimer = nil
+    }
+
+    private func pollFloatingLauncherHover() {
+        let shouldOpen = launcherHoverGate.update(
+            isInside: isPointerInsideFloatingLauncherHotZone(),
+            isShelfVisible: shelfWindow?.isVisible == true
+        )
+        if shouldOpen {
+            showShelfWindow()
+        }
+    }
+
+    private func isPointerInsideFloatingLauncherHotZone() -> Bool {
+        let location = NSEvent.mouseLocation
+        return NSScreen.screens.contains { screen in
+            FloatingLauncherLayout.hotZoneFrame(
+                in: screen.frame,
+                topObstructionHeight: topObstructionHeight(for: screen)
+            )
+            .contains(location)
+        }
+    }
+
+    private func showShelfFromFloatingLauncher() {
+        let shouldOpen = launcherHoverGate.update(
+            isInside: isPointerInsideFloatingLauncherHotZone(),
+            isShelfVisible: shelfWindow?.isVisible == true
+        )
+        if shouldOpen {
+            showShelfWindow()
+        }
     }
 
     private func toggleShelfWindow() {
@@ -334,6 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func closeShelfWindow() {
         shelfWindow?.orderOut(nil)
         hideDismissalShieldWindows()
+        launcherHoverGate = FloatingLauncherHoverGate(initiallyInside: isPointerInsideFloatingLauncherHotZone())
     }
 
     private func showDismissalShieldWindows() {
@@ -395,12 +446,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         systemMetricsProvider.start()
         processResourceProvider.start()
         sensorEnhancementProvider.start()
+        codexUsageProvider.start()
     }
 
     private func stopResourceProviders() {
         systemMetricsProvider.stop()
         processResourceProvider.stop()
         sensorEnhancementProvider.stop()
+        codexUsageProvider.stop()
     }
 
     func windowWillClose(_ notification: Notification) {

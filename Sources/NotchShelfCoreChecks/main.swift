@@ -22,22 +22,147 @@ let notchedCollapsedSize = FloatingLauncherLayout.collapsedWindowSize(
 )
 check(notchedCollapsedSize.width == 176, "notched collapsed launcher should cover the notch-width hot zone")
 check(
-    notchedCollapsedSize.height == 68,
-    "notched hover-only launcher should extend below the top obstruction without a visible pill"
+    notchedCollapsedSize.height == notchedTopObstruction,
+    "notched hover-only launcher should stay inside the top obstruction"
 )
 
 let expandedSize = FloatingLauncherLayout.expandedWindowSize(topObstructionHeight: notchedTopObstruction)
 check(expandedSize.width == 176, "expanded compatibility size should keep the notch-width hot zone")
-check(expandedSize.height == 68, "expanded compatibility size should not reserve visible controls")
+check(expandedSize.height == notchedTopObstruction, "expanded compatibility size should stay inside the top obstruction")
 
 let clippedObstruction = FloatingLauncherLayout.topObstructionHeight(frameMaxY: 900, visibleFrameMaxY: 940)
 check(clippedObstruction == 0, "top obstruction should never be negative")
+
+let displayFrame = CGRect(x: 0, y: 0, width: 1_512, height: 982)
+let notchedHotZone = FloatingLauncherLayout.hotZoneFrame(
+    in: displayFrame,
+    topObstructionHeight: notchedTopObstruction
+)
+check(notchedHotZone.maxY == displayFrame.maxY, "hover hot zone should touch the physical top edge")
+check(
+    notchedHotZone.minY == displayFrame.maxY - notchedTopObstruction,
+    "notched hover hot zone should not extend below the top obstruction"
+)
+check(
+    notchedHotZone.contains(CGPoint(x: displayFrame.midX, y: displayFrame.maxY - 1)),
+    "hover hot zone should include the notch-adjacent top center"
+)
+check(
+    !notchedHotZone.contains(CGPoint(x: displayFrame.midX, y: displayFrame.maxY - notchedTopObstruction - 1)),
+    "hover hot zone should not trigger below the notch/menu-bar obstruction"
+)
+
+var initiallyInsideHoverGate = FloatingLauncherHoverGate(initiallyInside: true)
+check(
+    !initiallyInsideHoverGate.update(isInside: true, isShelfVisible: false),
+    "launcher should not auto-open when the pointer starts inside the hot zone"
+)
+check(
+    !initiallyInsideHoverGate.update(isInside: false, isShelfVisible: false),
+    "leaving the hot zone should only arm the launcher"
+)
+check(
+    !initiallyInsideHoverGate.update(isInside: true, isShelfVisible: false),
+    "re-entering the hot zone should wait for a real hover"
+)
+check(
+    initiallyInsideHoverGate.update(isInside: true, isShelfVisible: false),
+    "staying in the hot zone long enough should open the shelf"
+)
+check(
+    !initiallyInsideHoverGate.update(isInside: true, isShelfVisible: false),
+    "staying inside the hot zone should not repeatedly open the shelf"
+)
 
 check(ResourceFormat.percent(0.344) == "34%", "percent formatter should round fractional usage")
 check(ResourceFormat.percent(nil) == "Unavailable", "percent formatter should render nil as unavailable")
 check(ResourceFormat.bytes(1_073_741_824) == "1.0 GB", "byte formatter should render GiB values")
 check(ResourceFormat.bytes(nil) == "Unavailable", "byte formatter should render nil as unavailable")
 check(ResourceFormat.rate(bytesPerSecond: 1_250_000) == "1.3 MB/s", "rate formatter should render decimal MB/s")
+check(
+    VitalProgressTone.resourceUsage(progress: 0.95) == .critical,
+    "high resource usage should be critical"
+)
+check(
+    VitalProgressTone.battery(level: 0.82, isCharging: false) == .positive,
+    "healthy battery level should be positive"
+)
+check(
+    VitalProgressTone.battery(level: 0.24, isCharging: false) == .warning,
+    "low battery level should warn before it is critical"
+)
+check(
+    VitalProgressTone.battery(level: 0.3, isCharging: false) == .warning,
+    "battery at the low threshold should still warn"
+)
+check(
+    VitalProgressTone.battery(level: 0.1, isCharging: false) == .critical,
+    "nearly empty battery should be critical"
+)
+check(
+    VitalProgressTone.battery(level: 0.15, isCharging: false) == .critical,
+    "battery at the empty threshold should be critical"
+)
+check(
+    VitalProgressTone.battery(level: 0.1, isCharging: true) == .positive,
+    "charging battery should not use the critical tone"
+)
+check(
+    VitalProgressTone.remainingQuota(remainingRatio: 0.81) == .positive,
+    "healthy Codex remaining quota should use a positive tone"
+)
+check(
+    VitalProgressTone.remainingQuota(remainingRatio: 0.18) == .warning,
+    "low Codex remaining quota should warn before it is exhausted"
+)
+
+let codexUsageResponseLine = """
+{"id":2,"result":{"rateLimits":{"limitId":"codex","limitName":null,"primary":{"usedPercent":19,"windowDurationMins":300,"resetsAt":1780568663},"secondary":{"usedPercent":3,"windowDurationMins":10080,"resetsAt":1781155463},"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"planType":"plus","rateLimitReachedType":null},"rateLimitsByLimitId":{"codex":{"limitId":"codex","limitName":null,"primary":{"usedPercent":19,"windowDurationMins":300,"resetsAt":1780568663},"secondary":{"usedPercent":3,"windowDurationMins":10080,"resetsAt":1781155463},"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"planType":"plus","rateLimitReachedType":null}}}}
+"""
+let codexUsage = try CodexUsageSnapshot.decodeAppServerResponseLine(
+    codexUsageResponseLine,
+    fetchedAt: Date(timeIntervalSince1970: 1_780_568_000),
+    source: "test"
+)
+check(
+    abs((codexUsage.primaryRemainingRatio ?? 0) - 0.81) < 0.0001,
+    "Codex primary remaining ratio should invert usedPercent"
+)
+check(
+    abs((codexUsage.secondaryRemainingRatio ?? 0) - 0.97) < 0.0001,
+    "Codex secondary remaining ratio should invert usedPercent"
+)
+check(
+    CodexUsageFormatter.primaryValue(codexUsage) == "81% left",
+    "Codex usage formatter should render remaining quota"
+)
+check(
+    CodexUsageFormatter.windowLabel(minutes: 300) == "5h window",
+    "Codex usage formatter should describe 5-hour quota windows"
+)
+check(
+    CodexUsageFormatter.windowLabel(minutes: 10_080) == "7d window",
+    "Codex usage formatter should describe weekly quota windows"
+)
+check(
+    ResourceShelfLayout.topAppListMinimumVisibleRows >= 3,
+    "resource shelf should reserve room for at least three top app rows"
+)
+check(
+    ResourceShelfLayout.topAppListMinimumHeight >= (
+        ResourceShelfLayout.topAppRowApproximateHeight * Double(ResourceShelfLayout.topAppListMinimumVisibleRows)
+            + ResourceShelfLayout.topAppRowSpacing * Double(ResourceShelfLayout.topAppListMinimumVisibleRows - 1)
+    ),
+    "resource shelf list minimum height should match its visible-row target"
+)
+check(
+    MemoryUsageCalculator.activityMonitorUsedBytes(
+        pageSize: 16_384,
+        internalPageCount: 1_980_635,
+        wiredPageCount: 421_045
+    ) == 39_349_125_120,
+    "memory used should match Activity Monitor-style anonymous plus wired pages"
+)
 
 let metricSnapshot = SystemResourceSnapshot.unavailable(now: Date(timeIntervalSince1970: 1_000))
 check(metricSnapshot.cpuUsage == nil, "unavailable snapshot should not fake CPU usage")
@@ -78,6 +203,13 @@ check(
     StatusBarMetricFormatter.title(for: SystemResourceSnapshot.unavailable(), kind: .memory) == "--",
     "unavailable status metric should stay compact"
 )
+
+let thresholds = ResourceThresholds(cpuWarningUsage: 0.3, memoryWarningUsage: 0.8)
+check(thresholds.isCPUWarning(statusSnapshot), "cpu threshold should flag high CPU usage")
+check(!thresholds.isMemoryWarning(statusSnapshot), "memory threshold should not flag memory below threshold")
+let clampedThresholds = ResourceThresholds(cpuWarningUsage: 2, memoryWarningUsage: 0.01)
+check(clampedThresholds.cpuWarningUsage == 0.99, "cpu threshold should clamp high values")
+check(clampedThresholds.memoryWarningUsage == 0.2, "memory threshold should clamp low values")
 
 let psRow = ProcessUsageSample.parsePSRow("  123  501  12.5  204800 /Applications/Foo.app/Contents/MacOS/Foo")
 check(psRow?.processIdentifier == 123, "ps parser should read pid")
@@ -132,6 +264,51 @@ check(
 check(
     ProcessResourceSnapshot.rankedUsage(from: processRows, limit: 3).map(\.displayName) == ["launchd", "Preview", "Tiny"],
     "ranked usage should keep low-usage apps visible so the shelf always has controls"
+)
+let filteredRows = ProcessResourceFilter(ignoredAppKeys: ["com.apple.preview"])
+    .visible(from: processRows, limit: 3)
+check(
+    filteredRows.map(\.displayName) == ["launchd", "Tiny"],
+    "ignored app filter should hide matching bundle identifiers before ranking"
+)
+let displayNameFilteredRows = ProcessResourceFilter(ignoredAppKeys: ["tiny"])
+    .visible(from: processRows, limit: 3)
+check(
+    displayNameFilteredRows.map(\.displayName) == ["launchd", "Preview"],
+    "ignored app filter should also match display names"
+)
+
+var history = ResourceHistory(capacity: 2)
+history.record(
+    SystemResourceSnapshot(
+        timestamp: Date(timeIntervalSince1970: 3_000),
+        cpuUsage: 0.1,
+        loadAverage: nil,
+        memory: MemorySnapshot(usedBytes: 4, totalBytes: 10, pressure: .nominal),
+        disk: DiskSnapshot(usedBytes: nil, totalBytes: nil, freeBytes: nil),
+        network: NetworkSnapshot(receiveBytesPerSecond: 100, transmitBytesPerSecond: 50),
+        battery: BatterySnapshot(level: nil, isCharging: nil, powerSource: nil)
+    )
+)
+history.record(statusSnapshot)
+history.record(
+    SystemResourceSnapshot(
+        timestamp: Date(timeIntervalSince1970: 4_000),
+        cpuUsage: 0.5,
+        loadAverage: nil,
+        memory: MemorySnapshot(usedBytes: 8, totalBytes: 10, pressure: .warning),
+        disk: DiskSnapshot(usedBytes: nil, totalBytes: nil, freeBytes: nil),
+        network: NetworkSnapshot(receiveBytesPerSecond: 200, transmitBytesPerSecond: 150),
+        battery: BatterySnapshot(level: nil, isCharging: nil, powerSource: nil)
+    )
+)
+check(history.samples.count == 2, "resource history should keep only its capacity")
+check(history.cpuTrend == .rising, "resource history should report rising CPU trend")
+check(history.memoryTrend == .rising, "resource history should report rising memory trend")
+check(history.networkReceiveTrend == .falling, "resource history should report falling network trend")
+check(
+    history.secondaryTrendSummary == "memory rising, network falling",
+    "resource history summary should include memory and network trends"
 )
 check(
     ShelfClickDismissalPolicy.shouldCloseShelf(isShelfVisible: true, clickIsInsideShelf: false),
